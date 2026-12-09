@@ -60,7 +60,12 @@ DATABASE_URL=postgresql://careerpilot:careerpilot@localhost:5432/careerpilot
 SECRET_KEY=replace-with-a-long-random-secret
 ```
 
-For a production HTTPS deployment, also use `COOKIE_SECURE=true` and choose `COOKIE_SAMESITE` for the final frontend/API domain layout.
+For a production HTTPS deployment set `ENVIRONMENT=production` and `COOKIE_SECURE=true` (the backend refuses to boot otherwise).
+
+**Same-origin API (required for login to persist):** the frontend calls `/api` on its own domain.
+- Vercel: replace `REPLACE-WITH-RENDER-HOST` in `frontend/vercel.json` with your Render service host and do **not** set `VITE_BACKEND_URL` for the production build.
+- Docker: `frontend/nginx.conf` proxies `/api/` to the `backend` service.
+- Local dev: set `VITE_BACKEND_URL=http://127.0.0.1:8000` in `frontend/.env`.
 
 AI resume tailoring (optional Google Gemini key):
 

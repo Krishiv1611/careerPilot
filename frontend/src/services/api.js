@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { resolveApiBase } from '../app/api-base.js';
 
-const API_URL = import.meta.env.VITE_BACKEND_URL || 'http://127.0.0.1:8000';
+const API_URL = resolveApiBase(import.meta.env);
 
 const api = axios.create({
     baseURL: API_URL,
