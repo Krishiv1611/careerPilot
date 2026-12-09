@@ -132,6 +132,12 @@ Re-extract resumes uploaded before 2026-12-09 (older uploads lost every non-ASCI
 cd backend && uv run python -m scripts.backfill_resume_text
 ```
 
+Repair job descriptions that were stored as escaped HTML before 2026-12-09:
+
+```bash
+cd backend && uv run python -m scripts.repair_job_descriptions
+```
+
 PDF export embeds a Unicode font. It uses `backend/assets/fonts/NotoSans-Regular.ttf` and `NotoSans-Bold.ttf` when present (needed for ₹ and non-Latin scripts) and otherwise falls back to ReportLab's bundled Vera (Latin accents, dashes, quotes, bullets).
 
 ## Verification

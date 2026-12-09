@@ -1,5 +1,5 @@
 from uuid import uuid4
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -69,6 +69,7 @@ def _save_jobs(db, jobs, user_id):
             existing_job.description = job.get("description")
             existing_job.source = ", ".join(job.get("sources") or [job.get("source")])
             existing_job.verification_status = job.get("verification_status", "candidate")
+            existing_job.posted_date = _parse_date(job.get("posted_date")) or existing_job.posted_date
             existing_job.fetched_at = datetime.now(timezone.utc)
             user_job = set_user_job_state(db, user_id, existing_job.id, "discovered")
             if user_job.state != "dismissed":
@@ -88,6 +89,7 @@ def _save_jobs(db, jobs, user_id):
             url=job["url"],
             source=", ".join(job.get("sources") or [job.get("source")]),
             verification_status=job.get("verification_status", "candidate"),
+            posted_date=_parse_date(job.get("posted_date")),
             fetched_at=datetime.now(timezone.utc),
         )
         db.add(record)
@@ -119,7 +121,18 @@ def _job_response(record, discovery_data, user_state):
         "source": record.source,
         "sources": discovery_data.get("sources") or [record.source],
         "verification_status": record.verification_status,
+        "posted_date": record.posted_date.isoformat() if record.posted_date else None,
         "fetched_at": record.fetched_at,
         "user_state": user_state,
         "job_health": health,
     }
+
+
+def _parse_date(value):
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+

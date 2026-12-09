@@ -374,9 +374,9 @@ def normalize_tavily_job(result):
     return {
         "title": title,
         "company": company,
-        "location": "Not specified",
+        "location": None,
         "employment_type": None,
-        "experience_level": "Entry level",
+        "experience_level": None,
         "skills": [],
         "description": content,
         "salary_range": None,
@@ -422,16 +422,17 @@ def search_direct_ats(query):
             normalized.append({
                 "title": j["title"],
                 "company": j["company"],
-                "location": j.get("location", "Remote"),
-                "employment_type": j.get("employment_type", "Full-time"),
-                "experience_level": "Entry level",
+                "location": j.get("location"),
+                "employment_type": j.get("employment_type"),
+                "experience_level": j.get("experience_level"),
                 "skills": [],
                 "description": j.get("description", ""),
                 "salary_range": None,
                 "url": j.get("job_url", ""),
                 "source": j.get("source", "Verified ATS"),
                 "verification_status": "verified_ats",
-                "fetched_at": j.get("posted_at", datetime.now(timezone.utc).isoformat()),
+                "posted_date": j.get("posted_at"),
+                "fetched_at": datetime.now(timezone.utc).isoformat(),
             })
         return normalized, None
     except Exception as error:
@@ -550,9 +551,9 @@ def _normalize_serpapi_job(result):
     return {
         "title": title,
         "company": company,
-        "location": result.get("location") or "Not specified",
+        "location": result.get("location") or None,
         "employment_type": _serpapi_employment_type(result),
-        "experience_level": "Entry level",
+        "experience_level": None,
         "skills": [],
         "description": description,
         "salary_range": None,

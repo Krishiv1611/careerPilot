@@ -490,3 +490,28 @@ class JobDiscoveryServiceTests(TestCase):
                 self.assertEqual("discovered", response["user_state"])
                 mock_db.commit.assert_called_once()
 
+
+
+class NoInventedMetadataTests(TestCase):
+    def test_serpapi_result_without_location_or_level_stays_unknown(self):
+        from services.job_discovery_service import _normalize_serpapi_job
+        job = _normalize_serpapi_job({
+            "title": "Backend Developer", "company_name": "Zeta",
+            "description": "Build APIs", "share_link": "https://www.google.com/search?ibp=htl;jobs#x",
+            "apply_options": [{"link": "https://jobs.lever.co/zeta/1"}],
+        })
+        self.assertIsNone(job["location"])
+        self.assertIsNone(job["experience_level"])
+
+    def test_direct_ats_jobs_keep_provider_posted_date(self):
+        from unittest.mock import patch as _patch
+        from services.job_discovery_service import search_direct_ats
+        posting = {"title": "SWE Intern", "company": "Example", "location": None, "employment_type": None,
+                   "description": "Python", "job_url": "https://jobs.lever.co/x/1", "posted_at": "2026-11-30",
+                   "experience_level": None, "source": "Lever Public ATS Feed"}
+        with _patch("services.ats_feed_service.fetch_direct_ats_jobs", return_value=[posting]):
+            jobs, warning = search_direct_ats("python intern")
+        self.assertIsNone(warning)
+        self.assertEqual("2026-11-30", jobs[0]["posted_date"])
+        self.assertIsNone(jobs[0]["experience_level"])
+        self.assertIsNone(jobs[0]["employment_type"])
