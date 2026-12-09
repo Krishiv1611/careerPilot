@@ -102,6 +102,8 @@ class Settings(BaseSettings):
             problems.append("FRONTEND_URL must not point at localhost in production.")
         if self.google_api_key and not self.gemini_model:
             problems.append("GEMINI_MODEL is required when GOOGLE_API_KEY is set.")
+        if not (self.email_from and self.resend_api_key):
+            problems.append("EMAIL_FROM and RESEND_API_KEY are required in production (password reset).")
         if problems:
             raise ValueError(" ".join(problems))
         return self
