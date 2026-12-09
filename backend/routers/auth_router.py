@@ -10,7 +10,16 @@ import secrets
 
 from models.database import get_db
 from models.user_model import User
-from utils.auth import get_password_hash, verify_password, create_access_token, get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
+from utils.auth import (
+    COOKIE_NAME,
+    clear_session_cookie,
+    get_current_user,
+    get_password_hash,
+    session_needs_refresh,
+    set_session_cookie,
+    user_from_session,
+    verify_password,
+)
 from services.auth_security_service import LoginThrottle, validate_password
 
 from config import get_settings
@@ -85,32 +94,24 @@ def login(
         )
     login_throttle.reset(throttle_key)
     
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={"sub": user.email}, expires_delta=access_token_expires
-    )
-    settings = get_settings()
-    cookie_secure = settings.cookie_secure
-    cookie_same_site = settings.cookie_samesite
-    response.set_cookie(
-        key="careerpilot_session",
-        value=access_token,
-        httponly=True,
-        secure=cookie_secure,
-        samesite=cookie_same_site,
-        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        path="/",
-    )
+    set_session_cookie(response, user)
     return {"authenticated": True}
 
 
 @router.post("/logout")
-def logout(response: Response):
-    response.delete_cookie("careerpilot_session", path="/")
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    """End this session and revoke every other session for the account."""
+    user, _ = user_from_session(db, request.cookies.get(COOKIE_NAME))
+    if user is not None:
+        user.token_version = (user.token_version or 0) + 1
+        db.commit()
+    clear_session_cookie(response)
     return {"authenticated": False}
 
 @router.get("/me", response_model=UserResponse)
-def read_users_me(current_user: User = Depends(get_current_user)):
+def read_users_me(request: Request, response: Response, current_user: User = Depends(get_current_user)):
+    if session_needs_refresh(request):
+        set_session_cookie(response, current_user)
     return current_user
 
 

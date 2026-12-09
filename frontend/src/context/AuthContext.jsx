@@ -1,25 +1,40 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { AuthContext } from './auth-context';
 import { apiErrorMessage } from '../app/api-errors';
+import { safeNextPath } from '../app/auth-redirect';
+
+const BOOTSTRAP_TIMEOUT_MS = 8000;
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [bootError, setBootError] = useState('');
     const navigate = useNavigate();
+    const location = useLocation();
 
     useEffect(() => {
+        let cancelled = false;
         const checkUser = async () => {
             try {
-                const response = await api.get('/auth/me');
-                setUser(response.data);
-            } catch {
+                const response = await api.get('/auth/me', { timeout: BOOTSTRAP_TIMEOUT_MS });
+                if (!cancelled) setUser(response.data);
+            } catch (error) {
+                if (cancelled) return;
                 setUser(null);
+                // A 401 just means "not signed in"; anything else means we couldn't reach the API.
+                if (error?.response?.status !== 401) {
+                    setBootError('CareerPilot could not reach its server. Check your connection and reload.');
+                }
+            } finally {
+                if (!cancelled) setLoading(false);
             }
-            setLoading(false);
         };
         checkUser();
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     const login = async (email, password) => {
@@ -35,10 +50,10 @@ export const AuthProvider = ({ children }) => {
 
             const userResponse = await api.get('/auth/me');
             setUser(userResponse.data);
-            navigate('/dashboard');
+            setBootError('');
+            navigate(location.state?.from?.pathname || safeNextPath(location.search), { replace: true });
             return { success: true };
         } catch (error) {
-            console.error("Login failed", error);
             return {
                 success: false,
                 error: apiErrorMessage(error)
@@ -53,10 +68,8 @@ export const AuthProvider = ({ children }) => {
                 password,
                 full_name: fullName
             });
-            // Auto login after signup
             return await login(email, password);
         } catch (error) {
-            console.error("Signup failed", error);
             return {
                 success: false,
                 error: apiErrorMessage(error)
@@ -70,9 +83,22 @@ export const AuthProvider = ({ children }) => {
         navigate('/login');
     };
 
+    if (loading) {
+        return (
+            <div role="status" aria-live="polite" style={{ padding: '2rem', textAlign: 'center' }}>
+                Loading…
+            </div>
+        );
+    }
+
     return (
-        <AuthContext.Provider value={{ user, login, signup, logout, loading }}>
-            {!loading && children}
+        <AuthContext.Provider value={{ user, login, signup, logout, loading, bootError }}>
+            {bootError && !user && (
+                <div role="alert" style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>
+                    {bootError}
+                </div>
+            )}
+            {children}
         </AuthContext.Provider>
     );
 };

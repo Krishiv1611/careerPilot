@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import re
-from unittest import TestCase, expectedFailure
+from unittest import TestCase
 
 from support import ApiHarness
 
@@ -89,7 +89,6 @@ class AccountRecoveryTests(TestCase):
         self._reset(token_from(email_service.outbox[0]))
         self.assertEqual(1, self.h.db.query(User).one().token_version)
 
-    @expectedFailure  # passes once Task 13 checks token_version in get_current_user
     def test_reset_invalidates_existing_sessions(self):
         self._login()
         self._forgot()

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { resolveApiBase } from '../app/api-base.js';
+import { buildLoginRedirect, shouldRedirectOn401 } from '../app/auth-redirect.js';
 
 const API_URL = resolveApiBase(import.meta.env);
 
@@ -10,6 +11,22 @@ const api = axios.create({
         'Content-Type': 'application/json',
     },
 });
+
+// A 401 on any app call means the session ended (expired, logged out elsewhere,
+// or password reset): send the user to sign in and bring them back afterwards.
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        if (
+            error?.response?.status === 401
+            && typeof window !== 'undefined'
+            && shouldRedirectOn401(error.config?.url, window.location.pathname)
+        ) {
+            window.location.assign(buildLoginRedirect(window.location.pathname, window.location.search));
+        }
+        return Promise.reject(error);
+    },
+);
 
 export const uploadResume = async (file) => {
     const formData = new FormData();
