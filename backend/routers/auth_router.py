@@ -23,7 +23,7 @@ from utils.auth import (
 from services.auth_security_service import LoginThrottle, validate_password
 
 from config import get_settings
-from services import email_service, usage
+from services import account_service, email_service, usage
 from models.auth_token_model import AuthToken
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -222,3 +222,33 @@ def verify_email(request: VerifyEmailRequest, db: Session = Depends(get_db)):
     db.commit()
     return Response(status_code=204)
 
+
+
+# --- Account data rights ---
+
+class DeleteAccountRequest(BaseModel):
+    confirm_email: str = Field(max_length=320)
+
+
+@router.get("/me/export")
+def export_my_account(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return Response(
+        content=account_service.export_account(db, current_user),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="careerpilot-export.zip"'},
+    )
+
+
+@router.delete("/me", status_code=204)
+def delete_my_account(
+    request: DeleteAccountRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if request.confirm_email.strip().lower() != current_user.email.lower():
+        raise HTTPException(status_code=400, detail="Type your account email exactly to confirm deletion.")
+    account_service.delete_account(db, current_user)
+    result = Response(status_code=204)
+    clear_session_cookie(result)
+    return result
