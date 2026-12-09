@@ -52,6 +52,7 @@ import {
 } from '../components/studio/StudioPrimitives';
 import { ApplicationGapReview, ApplicationInterviewPractice } from '../components/studio/ApplicationReviewDrawers';
 import { cn } from '../lib/utils';
+import { apiErrorMessage } from '../app/api-errors';
 
 const MotionDiv = motion.div;
 
@@ -188,7 +189,7 @@ const Applications = () => {
       )));
       triggerToast(`Moved application to ${status}`);
     } catch (updateError) {
-      setError(updateError.response?.data?.detail || 'The application status could not be updated.');
+      setError(apiErrorMessage(updateError, 'The application status could not be updated.'));
     } finally {
       setUpdating(false);
     }
@@ -1283,7 +1284,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
         }
       } catch (err) {
         if (active) {
-          setError(err.response?.data?.detail || err.message || 'Failed to assemble application pack.');
+          setError(apiErrorMessage(err, err.message || 'Failed to assemble application pack.'));
         }
       } finally {
         if (active) {

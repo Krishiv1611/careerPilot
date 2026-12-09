@@ -38,6 +38,7 @@ import {
   StudioCard,
 } from '../components/studio/StudioPrimitives';
 import { cn } from '../lib/utils';
+import { apiErrorMessage } from '../app/api-errors';
 
 const MotionDiv = motion.div;
 
@@ -132,8 +133,10 @@ const UploadResume = () => {
       await Promise.all([refreshResumes(), refreshProfile()]);
     } catch (uploadError) {
       setError(
-        uploadError.response?.data?.detail ||
+        apiErrorMessage(
+          uploadError,
           'The resume could not be uploaded. Please verify the file format and try again.'
+        )
       );
     } finally {
       setUploading(false);

@@ -65,30 +65,7 @@ class CareerAgentWorkflowTests(TestCase):
         self.assertEqual("resume_evidence_agent", result["handled_by"])
         self.assertEqual(["fastapi", "python"], analysis["matched_skills"])
         self.assertEqual(["docker"], analysis["missing_skills"])
-        self.assertNotIn("Docker", analysis["tailored_text"])
-
-    def test_resume_agent_applies_safe_prompt_edits(self):
-        result = run_career_workflow({
-            "task": "edit_resume",
-            "resume_text": "Education: B.Tech\nBuilt a Python API\nVolunteer experience",
-            "current_resume_text": "Education: B.Tech\nBuilt a Python API\nVolunteer experience",
-            "instruction": "Emphasize Python",
-        })
-
-        self.assertEqual("resume_evidence_agent", result["handled_by"])
-        self.assertEqual(
-            "Built a Python API",
-            result["resume_edit_result"]["content"].splitlines()[0],
-        )
-
-    def test_resume_agent_rejects_prompted_claims_without_evidence(self):
-        with self.assertRaisesRegex(ValueError, "unsupported skills"):
-            run_career_workflow({
-                "task": "edit_resume",
-                "resume_text": "Built a Python API",
-                "current_resume_text": "Built a Python API",
-                "instruction": "Add Kubernetes to my skills",
-            })
+        self.assertNotIn("tailored_text", analysis)
 
     def test_resume_agent_ranks_existing_github_evidence(self):
         result = run_career_workflow({

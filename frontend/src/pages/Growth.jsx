@@ -38,6 +38,7 @@ import {
   StudioMotionDrawer,
 } from '../components/studio/StudioPrimitives';
 import { cn } from '../lib/utils';
+import { apiErrorMessage } from '../app/api-errors';
 
 const MotionDiv = motion.div;
 
@@ -488,7 +489,7 @@ const Growth = () => {
         [priority.id]: { result, url },
       }));
     } catch (verifyErr) {
-      setError(verifyErr.response?.data?.detail || 'GitHub repo inspection failed.');
+      setError(apiErrorMessage(verifyErr, 'GitHub repo inspection failed.'));
     } finally {
       setVerifyingId(null);
     }
@@ -513,7 +514,7 @@ const Growth = () => {
         ),
       }));
     } catch (completionError) {
-      setError(completionError.response?.data?.detail || 'This priority could not be completed.');
+      setError(apiErrorMessage(completionError, 'This priority could not be completed.'));
     } finally {
       setCompletingId(null);
     }

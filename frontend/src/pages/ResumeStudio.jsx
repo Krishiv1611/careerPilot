@@ -42,6 +42,7 @@ import {
   StudioButton,
 } from '../components/studio/StudioPrimitives';
 import { cn } from '../lib/utils';
+import { apiErrorMessage } from '../app/api-errors';
 
 const MotionDiv = motion.div;
 const computeDiffLines = (originalText, editedText) => {
@@ -937,7 +938,7 @@ const ResumeStudio = () => {
       setEditorContent(version.content);
       setVersions((current) => [version, ...current]);
     } catch (analysisError) {
-      setError(analysisError.response?.data?.detail || 'The resume could not be analyzed.');
+      setError(apiErrorMessage(analysisError, 'The resume could not be analyzed.'));
     } finally {
       setWorking(false);
     }
@@ -974,7 +975,7 @@ const ResumeStudio = () => {
       setVersions((current) => [version, ...current]);
       setInstruction('');
     } catch (promptError) {
-      setError(promptError.response?.data?.detail || 'That edit could not be applied.');
+      setError(apiErrorMessage(promptError, 'That edit could not be applied.'));
     } finally {
       setWorking(false);
     }
@@ -992,7 +993,7 @@ const ResumeStudio = () => {
       link.click();
       URL.revokeObjectURL(url);
     } catch (downloadError) {
-      setError(downloadError.response?.data?.detail || 'The approved resume could not be downloaded.');
+      setError(apiErrorMessage(downloadError, 'The approved resume could not be downloaded.'));
     }
   };
 
@@ -1018,7 +1019,7 @@ const ResumeStudio = () => {
       setActiveVersion(approvedVersion);
       setVersions((current) => [approvedVersion, ...current]);
     } catch (reviewError) {
-      setError(reviewError.response?.data?.detail || 'The resume review could not be saved.');
+      setError(apiErrorMessage(reviewError, 'The resume review could not be saved.'));
     } finally {
       setWorking(false);
     }
@@ -1031,7 +1032,7 @@ const ResumeStudio = () => {
       const result = await connectGitHub();
       window.location.assign(result.authorization_url);
     } catch (connectionError) {
-      setError(connectionError.response?.data?.detail || 'GitHub could not be connected.');
+      setError(apiErrorMessage(connectionError, 'GitHub could not be connected.'));
       setGithubWorking(false);
     }
   };
@@ -1052,7 +1053,7 @@ const ResumeStudio = () => {
       const result = await findGitHubEvidence(activeVersion.id, selectedRepositories);
       setGithubProjects(result.projects);
     } catch (evidenceError) {
-      setError(evidenceError.response?.data?.detail || 'GitHub evidence could not be checked.');
+      setError(apiErrorMessage(evidenceError, 'GitHub evidence could not be checked.'));
     } finally {
       setGithubWorking(false);
     }
@@ -1089,7 +1090,7 @@ const ResumeStudio = () => {
           : item
       )));
     } catch (approvalError) {
-      setError(approvalError.response?.data?.detail || 'The GitHub project could not be added as a resume proposal.');
+      setError(apiErrorMessage(approvalError, 'The GitHub project could not be added as a resume proposal.'));
     } finally {
       setGithubWorking(false);
     }

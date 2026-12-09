@@ -27,4 +27,5 @@ class ResumeVersion(Base):
     project_suggestions = Column(JSON, nullable=False, default=list)
     prompt_history = Column(JSON, nullable=False, default=list)
     template_mode = Column(String, nullable=False, default="clean_pdf")
+    provenance = Column(String, nullable=False, default="manual", server_default="manual")
     created_at = Column(DateTime, default=datetime.utcnow)

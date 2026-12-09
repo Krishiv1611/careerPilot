@@ -11,7 +11,6 @@ def _route_task(state: CareerWorkflowState) -> str:
         return "job_discovery_agent"
     if task in (
         "analyze_resume",
-        "edit_resume",
         "rank_github_evidence",
         "suggest_career_tracks",
     ):

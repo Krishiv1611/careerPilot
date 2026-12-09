@@ -544,7 +544,7 @@ const SearchJobs = () => {
         setMessage('No current fresher job pages matched this search. Try a broader role or location.');
       }
     } catch (error) {
-      setMessage(error.response?.data?.detail || 'Job search failed. Please try again.');
+      setMessage(apiErrorMessage(error, 'Job search failed. Please try again.'));
     } finally {
       setSearching(false);
     }
@@ -604,7 +604,7 @@ const SearchJobs = () => {
       await createApplication(job.id);
       setMessage(`${job.title} was added to Applications as Saved.`);
     } catch (error) {
-      setMessage(error.response?.data?.detail || 'This job could not be added to Applications.');
+      setMessage(apiErrorMessage(error, 'This job could not be added to Applications.'));
     } finally {
       setSavingJobId(null);
     }
@@ -617,7 +617,7 @@ const SearchJobs = () => {
       const result = await analyzeJobMatch(job.id);
       setMatchesByJob((current) => ({ ...current, [job.id]: result }));
     } catch (matchError) {
-      setMessage(matchError.response?.data?.detail || 'This match could not be analyzed.');
+      setMessage(apiErrorMessage(matchError, 'This match could not be analyzed.'));
     } finally {
       setMatchingJobId(null);
     }
@@ -651,7 +651,7 @@ const SearchJobs = () => {
           : `${job.title} saved for later.`
       );
     } catch (stateError) {
-      setMessage(stateError.response?.data?.detail || 'The job state could not be updated.');
+      setMessage(apiErrorMessage(stateError, 'The job state could not be updated.'));
     } finally {
       setUpdatingJobId(null);
     }
@@ -675,7 +675,7 @@ const SearchJobs = () => {
 
       setMessage(`${job.title} was removed from this workspace.`);
     } catch (stateError) {
-      setMessage(stateError.response?.data?.detail || 'The job workspace could not be updated.');
+      setMessage(apiErrorMessage(stateError, 'The job workspace could not be updated.'));
     } finally {
       setUpdatingJobId(null);
     }

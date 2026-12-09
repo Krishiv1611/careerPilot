@@ -5,6 +5,10 @@ from unittest import TestCase
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_ROOT))
+import os
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+os.environ.setdefault("CAREERPILOT_ALLOW_SQLITE_FOR_TESTS", "true")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough")
 
 import httpx
 

@@ -1,68 +1,92 @@
 from pathlib import Path
 import sys
 from unittest import TestCase
-
+from unittest.mock import patch
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_ROOT))
+import os
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+os.environ.setdefault("CAREERPILOT_ALLOW_SQLITE_FOR_TESTS", "true")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough")
 
+from config import Settings
+from services.llm_client import LLMResult, LLMUnavailable
 from services.resume_tailoring_service import (
     analyze_resume_for_job,
-    apply_simple_prompt,
+    edit_resume_text,
     find_unsupported_claims,
 )
+
+NO_KEY = Settings(google_api_key=None, gemini_model=None)
 
 
 class ResumeTailoringServiceTests(TestCase):
     def test_analysis_separates_supported_and_missing_skills(self):
-        result = analyze_resume_for_job(
-            "Built a Python API with FastAPI for a college project.",
-            "We need Python, FastAPI, Docker, and Kubernetes.",
+        analysis = analyze_resume_for_job(
+            "Built a Python API with FastAPI and PostgreSQL.",
+            "We need Python, FastAPI, and Docker.",
         )
+        self.assertEqual(["fastapi", "python"], analysis["matched_skills"])
+        self.assertEqual(["docker"], analysis["missing_skills"])
 
-        self.assertEqual(["fastapi", "python"], result["matched_skills"])
-        self.assertEqual(["docker", "kubernetes"], result["missing_skills"])
-        self.assertNotIn("Docker", result["tailored_text"])
-        self.assertTrue(all(item["kind"] == "future_project" for item in result["project_suggestions"]))
+    def test_analysis_never_rewrites_the_resume(self):
+        resume = "Asha Rao\nasha@example.com\nEDUCATION\nB.Tech\nPROJECTS\nBuilt a Python API"
+        analysis = analyze_resume_for_job(resume, "Python developer")
+        self.assertNotIn("tailored_text", analysis)
 
     def test_truth_guard_rejects_new_technology_and_metrics(self):
-        original = "Built a Python API for a college project."
-        candidate = "Built a Kubernetes platform that improved speed by 40%."
-
-        unsupported = find_unsupported_claims(original, candidate)
-
+        unsupported = find_unsupported_claims(
+            "Built a Python API.", "Built a Kubernetes platform that improved speed by 40%."
+        )
         self.assertIn("kubernetes", unsupported["skills"])
         self.assertIn("40", unsupported["numbers"])
 
-    def test_prompt_can_emphasize_existing_evidence(self):
-        original = "Education: B.Tech\nBuilt a Python API\nVolunteer experience"
-
-        updated = apply_simple_prompt(original, "Emphasize Python")
-
-        self.assertEqual("Built a Python API", updated.splitlines()[0])
-
     def test_prompt_cannot_add_an_unsupported_skill(self):
         with self.assertRaises(ValueError):
-            apply_simple_prompt("Built a Python API", "Add Kubernetes to my skills")
+            edit_resume_text("Built a Python API", "Built a Python API", "Add Kubernetes to my skills")
 
-    def test_prompt_can_remove_a_line_by_its_existing_phrase(self):
-        resume_text = "Summary\nBuilt a Python API\nUnrelated objective statement"
-
-        result = apply_simple_prompt(
-            resume_text,
+    def test_remove_line_is_a_rule(self):
+        result = edit_resume_text(
+            "Summary\nBuilt a Python API\nUnrelated objective statement",
+            "Summary\nBuilt a Python API\nUnrelated objective statement",
             "Remove the unrelated objective statement",
         )
+        self.assertEqual("Summary\nBuilt a Python API", result.content)
+        self.assertEqual("rule:remove-line", result.provenance)
 
-        self.assertEqual("Summary\nBuilt a Python API", result)
-
-    def test_prompt_can_tailor_existing_evidence_to_the_job_description(self):
-        resume_text = "Education\nBuilt a Python API\nCreated a React portfolio"
-        job_description = "We need Python and FastAPI experience."
-
-        result = apply_simple_prompt(
-            resume_text,
-            "Tailor this to the job description",
-            job_description=job_description,
+    def test_move_section_first_keeps_header_on_top(self):
+        text = "Asha Rao\nasha@example.com\nEDUCATION\nB.Tech CSE\nPROJECTS\nBuilt a Python API\nShipped a React app"
+        result = edit_resume_text(text, text, "Move projects first")
+        self.assertEqual(
+            "Asha Rao\nasha@example.com\nPROJECTS\nBuilt a Python API\nShipped a React app\nEDUCATION\nB.Tech CSE",
+            result.content,
         )
+        self.assertEqual("rule:move-section", result.provenance)
 
-        self.assertEqual("Built a Python API", result.splitlines()[0])
+    def test_move_unknown_section_is_an_error(self):
+        with self.assertRaises(ValueError):
+            edit_resume_text("Asha\nEDUCATION\nB.Tech", "Asha\nEDUCATION\nB.Tech", "Move awards first")
+
+    def test_free_form_instruction_without_llm_raises_unavailable(self):
+        for instruction in ["Emphasize Python", "Tailor this to the job description",
+                            "Rewrite using STAR method", "Shorten it"]:
+            with self.subTest(instruction=instruction):
+                with self.assertRaises(LLMUnavailable):
+                    edit_resume_text("Built a Python API", "Built a Python API", instruction,
+                                     settings=NO_KEY)
+
+    def test_llm_edit_returns_llm_provenance(self):
+        fake = LLMResult(data={"content": "Designed a Python API", "summary": "verb"},
+                         model="m1", input_tokens=1, output_tokens=1)
+        with patch("services.ai_tailoring_service.generate_json", return_value=fake):
+            result = edit_resume_text("Built a Python API", "Built a Python API", "Make it punchier")
+        self.assertEqual("Designed a Python API", result.content)
+        self.assertEqual("llm:m1", result.provenance)
+
+    def test_llm_edit_that_invents_claims_is_rejected(self):
+        fake = LLMResult(data={"content": "Built a Kubernetes API serving 40k users", "summary": ""},
+                         model="m1", input_tokens=1, output_tokens=1)
+        with patch("services.ai_tailoring_service.generate_json", return_value=fake):
+            with self.assertRaisesRegex(ValueError, "not supported by your resume"):
+                edit_resume_text("Built a Python API", "Built a Python API", "Make it punchier")

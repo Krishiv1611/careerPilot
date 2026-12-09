@@ -20,6 +20,8 @@ from services.cover_letter_service import generate_tailored_cover_letter
 from services.docx_resume_service import create_tailored_docx
 from services.matching_service import match_resume_to_job
 from services.recruiter_xray_service import analyze_recruiter_xray
+from services.llm_client import LLMUnavailable, ai_unavailable_http
+from services.resume_tailoring_service import edit_resume_text
 from services.resume_diff_service import apply_change_decisions, build_line_changes
 from services.user_job_service import find_user_job
 from utils.auth import get_current_user
@@ -119,9 +121,10 @@ def analyze_resume(
         job_id=request.job_id,
         job_description=job_description,
         base_content=resume.raw_text,
-        content=analysis["tailored_text"],
-        changes=build_line_changes(resume.raw_text, analysis["tailored_text"]),
+        content=resume.raw_text,
+        changes=[],
         approval_status="draft",
+        provenance="rule:analysis",
         requirements=analysis["requirements"],
         matched_skills=analysis["matched_skills"],
         missing_skills=analysis["missing_skills"],
@@ -133,7 +136,7 @@ def analyze_resume(
     db.add(version)
     db.commit()
     db.refresh(version)
-    return _version_response(version)
+    return {**_version_response(version), "content_changes": []}
 
 
 @router.get("/versions")
@@ -159,17 +162,21 @@ def prompt_resume_version(
     version = _get_owned_version(db, version_id, current_user.id)
     resume = _get_owned_resume(db, version.resume_id, current_user.id)
 
+    base_content = version.base_content if version.approval_status == "draft" else version.content
     try:
-        workflow_result = run_career_workflow({
-            "task": "edit_resume",
-            "resume_text": resume.raw_text,
-            "current_resume_text": version.content,
-            "instruction": request.instruction,
-            "job_description": version.job_description,
-        })
-        updated_content = workflow_result["resume_edit_result"]["content"]
+        edit = edit_resume_text(
+            resume.raw_text,
+            version.content,
+            request.instruction,
+            version.job_description,
+            db=db,
+            user_id=current_user.id,
+        )
+    except LLMUnavailable as error:
+        raise ai_unavailable_http(error) from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+    updated_content = edit.content
 
     new_version = ResumeVersion(
         id=str(uuid4()),
@@ -177,10 +184,11 @@ def prompt_resume_version(
         resume_id=version.resume_id,
         job_id=version.job_id,
         job_description=version.job_description,
-        base_content=version.content,
+        base_content=base_content,
         content=updated_content,
-        changes=build_line_changes(version.content, updated_content),
+        changes=build_line_changes(base_content, updated_content),
         approval_status="draft",
+        provenance=edit.provenance,
         source_version_id=version.id,
         requirements=version.requirements,
         matched_skills=version.matched_skills,
@@ -374,6 +382,7 @@ def _version_response(version):
         "project_suggestions": version.project_suggestions or [],
         "prompt_history": version.prompt_history or [],
         "template_mode": version.template_mode,
+        "provenance": version.provenance or "manual",
         "ats_score": ats_diag["overall_score"],
         "ats_diagnostic": ats_diag,
         "created_at": version.created_at,
