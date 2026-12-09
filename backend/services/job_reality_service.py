@@ -3,28 +3,28 @@ import re
 from services.skill_extractor import SkillExtractor
 
 BURNOUT_PATTERNS = [
-    (r"\bwork\s+hard[,\s]+play\s+hard\b", "Toxic 'work hard, play hard' culture flag"),
-    (r"\bwear\s+many\s+hats\b", "Role boundary ambiguity ('wear many hats')"),
-    (r"\bweekend\s+availability\b", "Weekend availability required"),
-    (r"\bcrunch\s+time\b", "Unstructured crunch time expectations"),
-    (r"\b(?:rockstar|ninja|wizard|guru)\b", "Vague 'rockstar/ninja' expectations often hiding understaffing"),
-    (r"\b24\s*/?\s*7\s+(?:availability|support|on[- ]call)\b", "24/7 round-the-clock availability requirement"),
-    (r"\burgent\s+hiring\b", "Urgent hiring pressure signal"),
+    (r"\bwork\s+hard[,\s]+play\s+hard\b", "The posting says 'work hard, play hard'. Ask about normal working hours."),
+    (r"\bwear\s+many\s+hats\b", "The posting says 'wear many hats'. Ask which duties belong to the role."),
+    (r"\bweekend\s+availability\b", "Weekend availability is mentioned. Ask how often it is expected."),
+    (r"\bcrunch\s+time\b", "Crunch time is mentioned. Ask how often deadlines change the schedule."),
+    (r"\b(?:rockstar|ninja|wizard|guru)\b", "The posting uses informal labels like 'rockstar'. Ask about the day-to-day work."),
+    (r"\b24\s*/?\s*7\s+(?:availability|support|on[- ]call)\b", "24/7 coverage is mentioned. Ask about on-call rotations."),
+    (r"\burgent\s+hiring\b", "The posting mentions urgent hiring. Confirm the timeline and start date."),
 ]
 
 DISGUISED_ROLE_PATTERNS = [
-    (r"\b(?:cold\s+calling|telecalling|telesales)\b", "Disguised telemarketing/cold calling task"),
-    (r"\b(?:lead\s+generation|business\s+development\s+executive)\b", "Non-engineering lead generation responsibilities"),
-    (r"\bdoor\s+to\s+door\b", "Field sales / door-to-door solicitation"),
-    (r"\b100%\s*commission\b|\bcommission\s+based\s+pay\b", "Unsalaried / 100% commission compensation"),
-    (r"\bperformance\s+based\s+(?:stipend|pay)\s+after\b", "Deferred / unpaid trial period disguised as a role"),
+    (r"\b(?:cold\s+calling|telecalling|telesales)\b", "Cold calling or telesales is mentioned. Ask how much time the role spends on sales."),
+    (r"\b(?:lead\s+generation|business\s+development\s+executive)\b", "Lead generation or business development is mentioned. Confirm the primary duties."),
+    (r"\bdoor\s+to\s+door\b", "Door-to-door work is mentioned. Ask about field sales duties."),
+    (r"\b100%\s*commission\b|\bcommission\s+based\s+pay\b", "Commission pay is mentioned. Ask whether there is a guaranteed base salary."),
+    (r"\bperformance\s+based\s+(?:stipend|pay)\s+after\b", "The posting mentions performance-based pay. Confirm the amount and when it starts."),
 ]
 
 GREEN_FLAG_PATTERNS = [
-    (r"\b(?:mentored|mentorship|guidance)\s+by\s+senior\b", "Structured senior engineering mentorship"),
-    (r"\bhealth\s+insurance\b", "Standard comprehensive health benefits"),
-    (r"\bflexible\s+(?:working\s+hours|hours|schedule)\b", "Flexible work schedule"),
-    (r"\blearning\s+(?:budget|and\s+development|stipend)\b", "Dedicated learning & development support"),
+    (r"\b(?:mentored|mentorship|guidance)\s+by\s+senior\b", "Mentorship by senior staff"),
+    (r"\bhealth\s+insurance\b", "Health insurance"),
+    (r"\bflexible\s+(?:working\s+hours|hours|schedule)\b", "Flexible working hours"),
+    (r"\blearning\s+(?:budget|and\s+development|stipend)\b", "Learning and development support"),
 ]
 
 
@@ -56,16 +56,16 @@ def audit_job_reality(title: str, description: str, company: str = "") -> dict:
     is_junior = any(j in title.lower() for j in ["junior", "entry", "fresher", "intern", "associate", "graduate", "0-1", "0-2"])
     if is_junior and len(extracted_skills) >= 10:
         red_flags.append(
-            f"Tech stack overload: {len(extracted_skills)} disparate technologies required for an entry-level title."
+            f"The text mentions {len(extracted_skills)} technologies. Ask which ones are required for this entry-level role."
         )
         score -= 25
     elif len(extracted_skills) >= 14:
         red_flags.append(
-            f"Tech stack sprawl: {len(extracted_skills)} disparate technologies demanded in a single role."
+            f"The text mentions {len(extracted_skills)} technologies. Ask which ones the team uses day to day."
         )
         score -= 20
     elif 2 <= len(extracted_skills) <= 6:
-        green_flags.append("Focused, realistic technology requirements for an early-career engineer.")
+        green_flags.append(f"{len(extracted_skills)} technologies mentioned in the description")
 
     # 4. Mentorship & Health Signals
     for pattern, desc in GREEN_FLAG_PATTERNS:
@@ -75,14 +75,19 @@ def audit_job_reality(title: str, description: str, company: str = "") -> dict:
 
     # 5. Ghost Job & Stale Indicators
     ghost_risk = "Low"
-    if "confidential" in text or "agency" in text or len(description.split()) < 35:
+    incomplete_description = len(description.split()) < 35
+    agency_mention = bool(re.search(r"\b(?:confidential|agency)\b", text))
+    if agency_mention or incomplete_description:
         ghost_risk = "High"
         score -= 25
-        red_flags.append("Ghost Job Indicator: Confidential poster or severely truncated role description")
+        if incomplete_description:
+            red_flags.append("The available description is under 35 words. Ask for the full posting.")
+        if agency_mention:
+            red_flags.append("The text mentions an agency or uses the word 'confidential'. Confirm who is hiring.")
     elif "pipeline" in text and "immediate" in text:
         ghost_risk = "Moderate"
         score -= 12
-        red_flags.append("Possible speculative pipeline posting rather than an active immediate seat")
+        red_flags.append("The text mentions a hiring pipeline and says 'immediate'. Ask whether there is a current opening.")
     elif score < 50:
         ghost_risk = "High"
     elif score < 70 or burnout_count >= 2:

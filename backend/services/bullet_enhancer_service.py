@@ -1,14 +1,12 @@
 import re
 
-STRONG_ACTION_VERBS = {
-    "worked on": "Engineered",
-    "helped with": "Collaborated to design",
-    "made": "Architected",
+from services.resume_text_signals import BULLET_MARKER, MEASURE_PATTERN
+
+CLEARER_OPENINGS = {
+    "worked on": "Contributed to",
+    "helped with": "Contributed to",
     "fixed": "Resolved",
-    "responsible for": "Spearheaded",
-    "handled": "Managed and deployed",
-    "created": "Developed",
-    "built": "Constructed and deployed",
+    "created": "Created",
 }
 
 TECH_PROPER_CASING = {
@@ -38,72 +36,41 @@ TECH_PROPER_CASING = {
 
 
 def enhance_bullet_star(bullet: str, target_role: str = "") -> dict:
-    """Enhance a candidate bullet using the STAR (Situation, Task, Action, Result) methodology.
-
-    Transforms weak/passive verbs into strong action verbs, injects quantified outcomes if missing,
-    and formats technology names to proper casing.
-    """
+    """Polish wording and return prompts for facts the candidate can supply."""
     raw_bullet = bullet or ""
-    clean = re.sub(r"^[-*•]\s*", "", raw_bullet.strip()).rstrip(".").strip()
-
-    if not clean:
-        return {
-            "original_bullet": raw_bullet,
-            "enhanced_bullet": "",
-            "action_verb": "",
-            "metric_detected": False,
-            "framework_breakdown": {
-                "situation": "",
-                "task": "",
-                "action": "",
-                "result": "",
-            },
-        }
-
-    # Strip conversational pronouns like "I " or "We "
+    clean = BULLET_MARKER.sub("", raw_bullet.strip(), count=1)
     clean = re.sub(r"^(?:I|We)\s+", "", clean, flags=re.IGNORECASE).strip()
+    has_measure = bool(MEASURE_PATTERN.search(clean))
 
-    action_verb = "Engineered"
-    enhanced = clean
-
-    # 1. Replace weak passive openings with powerful technical action verbs
-    for weak, strong in STRONG_ACTION_VERBS.items():
-        if re.search(r"^" + re.escape(weak) + r"\b", clean, re.IGNORECASE):
-            action_verb = strong.split()[0]
-            enhanced = re.sub(r"^" + re.escape(weak) + r"\b", strong, clean, flags=re.IGNORECASE)
+    for weak, clear in CLEARER_OPENINGS.items():
+        pattern = r"^" + re.escape(weak) + r"\b"
+        if re.match(pattern, clean, re.IGNORECASE):
+            clean = re.sub(pattern, clear, clean, count=1, flags=re.IGNORECASE)
             break
-    else:
-        # If no weak verb matched, preserve/capitalize leading word
-        first_word = clean.split()[0] if clean else ""
-        if first_word.lower() in ["i", "we"]:
-            enhanced = "Engineered " + " ".join(clean.split()[1:])
-            action_verb = "Engineered"
-        else:
-            action_verb = first_word.capitalize()
-            words = clean.split()
-            enhanced = action_verb + (" " + " ".join(words[1:]) if len(words) > 1 else "")
 
-    # 2. Check for metric presence (percentages, multipliers, latency, numbers)
-    has_metric = bool(re.search(r"\b\d+(?:%|x|ms|s|k|m)?\b", clean, re.IGNORECASE))
-    if not has_metric:
-        enhanced = f"{enhanced}, reducing execution latency and improving throughput across core workflows"
-
-    # 3. Capitalize proper nouns and tech names
     for word, proper in TECH_PROPER_CASING.items():
-        enhanced = re.sub(r"\b" + re.escape(word) + r"\b", proper, enhanced, flags=re.IGNORECASE)
+        clean = re.sub(r"\b" + re.escape(word) + r"\b", proper, clean, flags=re.IGNORECASE)
 
-    if not enhanced.endswith("."):
+    enhanced = clean[0].upper() + clean[1:] if clean else ""
+    if enhanced and enhanced[-1].isalnum():
         enhanced += "."
+
+    action_verb = enhanced.split(maxsplit=1)[0].rstrip(".") if enhanced else ""
+    result_prompt = (
+        "Check that the measurement reflects the result you observed."
+        if has_measure
+        else "Add the outcome you observed, with a measurement if you have one."
+    )
 
     return {
         "original_bullet": raw_bullet,
         "enhanced_bullet": enhanced,
         "action_verb": action_verb,
-        "metric_detected": has_metric,
+        "metric_detected": has_measure,
         "framework_breakdown": {
-            "situation": f"Core engineering workflows for {target_role}" if target_role else "Core engineering workflow",
-            "task": "System optimization and feature delivery",
+            "situation": "",
+            "task": "",
             "action": action_verb,
-            "result": "Quantified performance enhancement and metric impact" if has_metric else "Quantified performance enhancement",
+            "result": result_prompt if enhanced else "",
         },
     }

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 VALID_USER_JOB_STATES = {"discovered", "saved", "dismissed"}
+MANUAL_JOB_SOURCE = "Direct Paste"
 
 
 def next_user_job_state(current_state, requested_state):

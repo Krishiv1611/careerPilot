@@ -7,7 +7,7 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
@@ -24,6 +24,7 @@ from services.ats_scorer_service import calculate_ats_score
 from services.bullet_enhancer_service import enhance_bullet_star
 from services.cover_letter_service import generate_tailored_cover_letter
 from services.docx_resume_service import create_tailored_docx
+from services.matching_service import match_resume_to_job
 from services.recruiter_xray_service import analyze_recruiter_xray
 from services.resume_diff_service import apply_change_decisions, build_line_changes
 from services.user_job_service import find_user_job
@@ -38,9 +39,9 @@ class ScoreLiveRequest(BaseModel):
     job_description: str = ""
 
 
-class RecruiterXRayRequest(BaseModel):
-    resume_text: str = ""
-    job_description: str | None = None
+class EvidenceReviewRequest(BaseModel):
+    resume_text: str = Field(max_length=50_000)
+    job_description: str | None = Field(default=None, max_length=50_000)
 
 
 class EnhanceBulletRequest(BaseModel):
@@ -71,6 +72,10 @@ class ResumePromptRequest(BaseModel):
     instruction: str
 
 
+class ResumeManualDraftRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=50_000)
+
+
 class ResumeChangeDecision(BaseModel):
     change_id: str
     status: Literal["accepted", "rejected"]
@@ -85,8 +90,12 @@ def score_resume_live(payload: ScoreLiveRequest):
     return calculate_ats_score(payload.resume_text, payload.job_description)
 
 
-@router.post("/recruiter-xray")
-def get_recruiter_xray(payload: RecruiterXRayRequest):
+@router.post("/recruiter-xray", deprecated=True)
+@router.post("/evidence-review")
+def review_resume_evidence(
+    payload: EvidenceReviewRequest,
+    current_user: User = Depends(get_current_user),
+):
     return analyze_recruiter_xray(payload.resume_text, payload.job_description or "")
 
 
@@ -231,6 +240,47 @@ def prompt_resume_version(
     return _version_response(new_version)
 
 
+@router.post("/versions/{version_id}/draft")
+def save_manual_resume_draft(
+    version_id: str,
+    request: ResumeManualDraftRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    version = _get_owned_version(db, version_id, current_user.id)
+    content = "\n".join(line.rstrip() for line in request.content.splitlines())
+    if not content.strip():
+        raise HTTPException(status_code=400, detail="Enter some resume text before saving.")
+    if content == version.content:
+        return _version_response(version)
+
+    base_content = version.base_content if version.approval_status == "draft" else version.content
+    match = match_resume_to_job(content, version.job_description)
+    new_version = ResumeVersion(
+        id=str(uuid4()),
+        user_id=current_user.id,
+        resume_id=version.resume_id,
+        job_id=version.job_id,
+        job_description=version.job_description,
+        base_content=base_content,
+        content=content,
+        changes=build_line_changes(base_content, content),
+        approval_status="draft",
+        source_version_id=version.id,
+        requirements=match["requirements"],
+        matched_skills=match["matched_skills"],
+        missing_skills=match["missing_skills"],
+        evidence_map=match["evidence_map"],
+        project_suggestions=version.project_suggestions,
+        prompt_history=version.prompt_history,
+        template_mode=version.template_mode,
+    )
+    db.add(new_version)
+    db.commit()
+    db.refresh(new_version)
+    return _version_response(new_version)
+
+
 @router.post("/versions/{version_id}/review")
 def review_resume_version(
     version_id: str,
@@ -256,6 +306,7 @@ def review_resume_version(
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
+    match = match_resume_to_job(reviewed["content"], version.job_description)
     approved_version = ResumeVersion(
         id=str(uuid4()),
         user_id=current_user.id,
@@ -268,10 +319,10 @@ def review_resume_version(
         approval_status="approved",
         source_version_id=version.id,
         approved_at=datetime.now(timezone.utc),
-        requirements=version.requirements,
-        matched_skills=version.matched_skills,
-        missing_skills=version.missing_skills,
-        evidence_map=version.evidence_map,
+        requirements=match["requirements"],
+        matched_skills=match["matched_skills"],
+        missing_skills=match["missing_skills"],
+        evidence_map=match["evidence_map"],
         project_suggestions=version.project_suggestions,
         prompt_history=version.prompt_history,
         template_mode=version.template_mode,
@@ -302,7 +353,7 @@ def download_resume_version(
         try:
             document = create_tailored_docx(
                 str(original_path),
-                version.base_content,
+                resume.raw_text,
                 version.content,
             )
         except ValueError as error:

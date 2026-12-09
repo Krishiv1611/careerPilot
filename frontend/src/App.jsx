@@ -18,7 +18,7 @@ const Settings = lazy(() => import('./pages/Settings'));
 
 const PageFallback = () => (
   <div className="grid min-h-[45vh] place-items-center" role="status" aria-label="Loading page">
-    <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#1E293B] border-t-cyan-400" />
+    <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-primary" />
   </div>
 );
 

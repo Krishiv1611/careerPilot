@@ -45,6 +45,20 @@ def create_application(
         if not resume:
             raise HTTPException(status_code=404, detail="Resume not found.")
 
+    if request.resume_version_id:
+        version = db.query(ResumeVersion).filter(
+            ResumeVersion.id == request.resume_version_id,
+            ResumeVersion.user_id == current_user.id,
+        ).first()
+        if not version:
+            raise HTTPException(status_code=404, detail="Resume version not found.")
+        if version.approval_status != "approved":
+            raise HTTPException(status_code=422, detail="Approve this resume version before linking it.")
+        if version.job_id and version.job_id != request.job_id:
+            raise HTTPException(status_code=422, detail="This resume version belongs to a different job.")
+        if request.resume_id and version.resume_id != request.resume_id:
+            raise HTTPException(status_code=422, detail="The resume and version do not match.")
+
     existing = db.query(Application).filter(
         Application.user_id == current_user.id,
         Application.job_id == request.job_id,
@@ -164,11 +178,12 @@ def stress_test_application(
 ):
     application = _get_owned_application(db, application_id, current_user.id)
     ctx = _resolve_application_context(db, application, current_user.id)
-    return generate_resume_defense_matrix(
+    result = generate_resume_defense_matrix(
         resume_text=ctx["resume_text"],
         job_description=ctx["job_description"],
         company=ctx["company"],
     )
+    return {**result, "context": ctx["sources"]}
 
 
 @router.post("/{application_id}/autopsy")
@@ -179,25 +194,28 @@ def autopsy_application(
 ):
     application = _get_owned_application(db, application_id, current_user.id)
     ctx = _resolve_application_context(db, application, current_user.id)
-    return run_application_autopsy(
+    result = run_application_autopsy(
         resume_text=ctx["resume_text"],
         job_description=ctx["job_description"],
-        rejection_feedback=application.notes or "",
+        application_notes=application.notes or "",
         status=application.status or "rejected",
     )
+    return {**result, "context": ctx["sources"]}
 
 
 def _resolve_application_context(db: Session, application: Application, user_id: int):
     resume_text = ""
+    resume_source = None
+    version = None
     if application.resume_version_id:
         version = db.query(ResumeVersion).filter(
             ResumeVersion.id == application.resume_version_id,
             ResumeVersion.user_id == user_id,
         ).first()
-        if version and version.content:
-            resume_text = version.content
-        elif version and version.base_content:
-            resume_text = version.base_content
+        if version:
+            resume_text = (version.content or version.base_content or "").strip()
+            if resume_text:
+                resume_source = "application_version"
 
     if not resume_text and application.resume_id:
         resume = db.query(Resume).filter(
@@ -205,35 +223,36 @@ def _resolve_application_context(db: Session, application: Application, user_id:
             Resume.user_id == user_id,
         ).first()
         if resume and resume.raw_text:
-            resume_text = resume.raw_text
+            resume_text = resume.raw_text.strip()
+            if resume_text:
+                resume_source = "application_resume"
 
     if not resume_text:
         latest_resume = db.query(Resume).filter(
             Resume.user_id == user_id,
         ).order_by(Resume.created_at.desc()).first()
         if latest_resume and latest_resume.raw_text:
-            resume_text = latest_resume.raw_text
+            resume_text = latest_resume.raw_text.strip()
+            if resume_text:
+                resume_source = "latest_resume"
 
     company = ""
-    job_description = ""
+    job_description = (version.job_description or "").strip() if version else ""
+    job_description_source = "application_version" if job_description else None
     if application.job_id:
         job = db.query(Job).filter(Job.id == application.job_id).first()
         if job:
             company = job.company or ""
-            job_description = job.description or ""
-
-    if not job_description and application.resume_version_id:
-        version = db.query(ResumeVersion).filter(
-            ResumeVersion.id == application.resume_version_id,
-            ResumeVersion.user_id == user_id,
-        ).first()
-        if version and version.job_description:
-            job_description = version.job_description
+            if not job_description and job.description:
+                job_description = job.description.strip()
+                if job_description:
+                    job_description_source = "job_posting"
 
     return {
         "resume_text": resume_text,
         "job_description": job_description,
         "company": company,
+        "sources": {"resume_source": resume_source, "job_description_source": job_description_source},
     }
 
 

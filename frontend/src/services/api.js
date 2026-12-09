@@ -112,6 +112,11 @@ export const getResumeVersions = async (resumeId) => {
     return response.data;
 };
 
+export const saveResumeDraft = async (versionId, content) => {
+    const response = await api.post(`/resume-studio/versions/${versionId}/draft`, { content });
+    return response.data;
+};
+
 export const promptResumeVersion = async (versionId, instruction) => {
     const response = await api.post(`/resume-studio/versions/${versionId}/prompt`, {
         instruction,
@@ -157,11 +162,11 @@ export const exportPdfDirect = async ({ resume_text, candidate_name }) => {
     return response.data;
 };
 
-export const getRecruiterXRay = async ({ resume_text, job_description }) => {
-    const response = await api.post('/resume-studio/recruiter-xray', {
+export const reviewResumeEvidence = async ({ resume_text, job_description }, signal) => {
+    const response = await api.post('/resume-studio/evidence-review', {
         resume_text,
         job_description,
-    });
+    }, { signal });
     return response.data;
 };
 

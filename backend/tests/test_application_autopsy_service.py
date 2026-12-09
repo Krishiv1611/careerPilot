@@ -8,36 +8,27 @@ sys.path.insert(0, str(BACKEND_ROOT))
 from services.application_autopsy_service import run_application_autopsy
 
 
-class ApplicationAutopsyServiceTests(TestCase):
-    def test_identifies_fatal_blocker_and_links_to_growth_blueprint(self):
-        resume = "Junior developer with HTML, CSS, JavaScript, and Node.js experience."
-        jd = "Software Engineer: Must have production Docker containerization and Kubernetes experience."
-        autopsy = run_application_autopsy(resume, jd)
-        self.assertTrue(
-            "docker" in autopsy["fatal_blocker"].lower()
-            or "kubernetes" in autopsy["fatal_blocker"].lower()
-        )
-        self.assertEqual(48, autopsy["recovery_time_hours"])
-        self.assertIn("recommended_blueprint", autopsy)
-        self.assertIn("slug", autopsy["recommended_blueprint"])
+class ApplicationReviewServiceTests(TestCase):
+    def test_gaps_prioritize_requirements_and_link_only_real_blueprints(self):
+        posting = "Minimum qualifications:\n- Docker and Python\nPreferred:\n- Kubernetes"
+        review = run_application_autopsy("Used Git to collaborate across projects.", posting, status="Applied")
 
-    def test_autopsy_supports_pre_mortem_and_growth_url(self):
-        resume = "Frontend engineer with React."
-        jd = "Backend Engineer: Must have production Docker and FastAPI experience."
-        res = run_application_autopsy(resume, jd, status="applied")
-        self.assertEqual("pre_mortem", res["mode"])
-        self.assertEqual("HIGH", res["severity"])
-        self.assertEqual("docker", res["missing_skill"])
-        self.assertIn("growth_url", res["recommended_blueprint"])
-        self.assertIn("/growth?skill=", res["recommended_blueprint"]["growth_url"])
-        self.assertEqual("/growth?skill=docker", res["recommended_blueprint"]["growth_url"])
+        self.assertEqual("pre_mortem", review["mode"])
+        self.assertEqual(["docker", "python", "kubernetes"], [gap["skill"] for gap in review["gaps"]])
+        self.assertEqual([True, True, False], [gap["required"] for gap in review["gaps"]])
+        self.assertIn(review["gaps"][0]["posting_excerpt"], posting)
+        self.assertEqual("/growth?skill=docker", review["gaps"][0]["blueprint"]["url"])
+        self.assertIsNone(review["gaps"][1]["blueprint"])
+        self.assertIsNone(review["outcome_summary"])
 
-    def test_autopsy_supports_post_mortem_for_rejected(self):
-        resume = "Frontend engineer with React."
-        jd = "Backend Engineer: Must have production Docker experience."
-        res = run_application_autopsy(resume, jd, status="rejected")
-        self.assertEqual("post_mortem", res["mode"])
-        self.assertEqual("CRITICAL", res["severity"])
-        self.assertEqual("docker", res["missing_skill"])
-        self.assertIn("growth_url", res["recommended_blueprint"])
-        self.assertEqual("/growth?skill=docker", res["recommended_blueprint"]["growth_url"])
+    def test_no_gap_is_invented_for_an_incomplete_comparison(self):
+        review = run_application_autopsy(" ", "Docker required.", status="Rejected")
+        self.assertEqual([], review["gaps"])
+        self.assertIn("are needed", review["summary"])
+        self.assertIn("no confirmed reason", review["outcome_summary"])
+
+    def test_no_gap_is_invented_when_resume_matches_recognized_skills(self):
+        review = run_application_autopsy("Wrote Python", "Python", status="Withdrawn")
+        self.assertEqual([], review["gaps"])
+        self.assertIn("Every recognized skill", review["summary"])
+        self.assertEqual("Marked withdrawn.", review["outcome_summary"])

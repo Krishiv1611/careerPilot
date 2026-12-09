@@ -9,15 +9,12 @@ from services.bullet_enhancer_service import enhance_bullet_star
 
 
 class BulletEnhancerServiceTests(TestCase):
-    def test_converts_passive_bullet_to_action_star_format(self):
-        passive = "worked on backend apis using python and made it faster"
-        result = enhance_bullet_star(passive, "Backend Engineer")
-        self.assertTrue(
-            result["enhanced_bullet"].startswith("Architected")
-            or result["enhanced_bullet"].startswith("Engineered")
-        )
-        self.assertIn("Python", result["enhanced_bullet"])
-        self.assertTrue(result["metric_detected"] or "latency" in result["enhanced_bullet"])
+    def test_polishes_a_bullet_without_expanding_candidate_claims(self):
+        result = enhance_bullet_star("worked on backend apis using python", "Backend Engineer")
+        self.assertEqual("Contributed to backend APIs using Python.", result["enhanced_bullet"])
+        self.assertFalse(result["metric_detected"])
+        self.assertIn("outcome you observed", result["framework_breakdown"]["result"])
+        self.assertEqual("Built a test harness.", enhance_bullet_star("built a test harness")["enhanced_bullet"])
 
     def test_preserves_existing_quantified_metrics(self):
         bullet = "Reduced database query latency by 42% by adding Redis cache"

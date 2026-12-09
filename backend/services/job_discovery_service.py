@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -5,6 +6,9 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
 
 import requests
+
+
+logger = logging.getLogger(__name__)
 
 
 TRUSTED_JOB_DOMAINS = [
@@ -431,7 +435,8 @@ def search_direct_ats(query):
             })
         return normalized, None
     except Exception as error:
-        return [], f"Direct ATS feed error: {error}"
+        logger.warning("Direct ATS search failed (%s)", type(error).__name__)
+        return [], "Direct employer feeds could not complete this search."
 
 
 def run_job_search(role, location=None, employment_type=None, providers=None):
@@ -449,7 +454,8 @@ def run_job_search(role, location=None, employment_type=None, providers=None):
                 if warning:
                     warnings.append(warning)
             except Exception as error:
-                warnings.append(f"A job search provider failed: {error}")
+                logger.warning("Job search provider failed (%s)", type(error).__name__)
+                warnings.append("A job search provider could not complete this search.")
 
     valid_jobs = []
     for job in jobs:
@@ -483,8 +489,9 @@ def search_serpapi(query):
         )
         response.raise_for_status()
         data = response.json()
-    except Exception as exc:
-        return [], f"SerpAPI search failed: {exc}"
+    except Exception as error:
+        logger.warning("SerpAPI search failed (%s)", type(error).__name__)
+        return [], "SerpAPI could not complete this search."
 
     jobs = []
     for result in data.get("jobs_results", []):
@@ -497,7 +504,7 @@ def search_serpapi(query):
 
 
 def search_tavily(query):
-    api_key = (os.getenv("TAVILY_API_KEY") or os.getenv("TAVILY_SEARCH_API_KEY") or "").strip()
+    api_key = (os.getenv("TAVILY_API_KEY") or "").strip() or (os.getenv("TAVILY_SEARCH_API_KEY") or "").strip()
     if not api_key:
         return [], "Tavily is not configured on the server."
 
@@ -507,7 +514,6 @@ def search_tavily(query):
         return [], "tavily-python is not installed on the server."
 
     try:
-        os.environ["TAVILY_API_KEY"] = api_key
         client = TavilyClient(api_key=api_key)
         response = client.search(
             query=query,
@@ -515,8 +521,9 @@ def search_tavily(query):
             max_results=10,
             include_domains=TRUSTED_JOB_DOMAINS,
         )
-    except Exception as exc:
-        return [], f"Tavily search failed: {exc}"
+    except Exception as error:
+        logger.warning("Tavily search failed (%s)", type(error).__name__)
+        return [], "Tavily could not complete this search."
 
     jobs = []
     for result in response.get("results", []):

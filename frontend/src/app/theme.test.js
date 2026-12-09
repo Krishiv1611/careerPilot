@@ -19,48 +19,15 @@ const readSourceFiles = (directory) => readdirSync(directory, { withFileTypes: t
 });
 
 
-test('frontend declares the approved Modern Minimalist palette', () => {
-  const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8').toLowerCase();
-
-  for (const color of ['#36454f', '#708090', '#d3d3d3', '#f4f5f5', '#ffffff']) {
-    assert.equal(css.includes(color), true, `Missing Modern Minimalist color: ${color}`);
-  }
-});
-
-
-test('frontend declares the Cyber Obsidian Studio tokens and utility classes', () => {
+test('workspace defines semantic colors and reduced-motion behavior', () => {
   const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
-
-  const requiredTokens = [
-    '--studio-canvas',
-    '--studio-panel',
-    '--studio-panel-elevated',
-    '--studio-border',
-    '--studio-border-glow',
-    '--studio-emerald',
-    '--studio-cyan',
-    '--studio-amber',
-    '--studio-crimson',
-  ];
-
-  for (const token of requiredTokens) {
-    assert.equal(css.includes(token), true, `Missing Cyber Obsidian token: ${token}`);
+  for (const token of ['canvas', 'foreground', 'card', 'muted-foreground', 'primary', 'border', 'ring']) {
+    assert.match(css, new RegExp('--color-' + token + ':'));
   }
-
-  const requiredClasses = [
-    '.studio-canvas',
-    '.studio-panel',
-    '.studio-panel-elevated',
-    '.studio-glass',
-    '.studio-glow-emerald',
-    '.studio-glow-cyan',
-  ];
-
-  for (const className of requiredClasses) {
-    assert.equal(css.includes(className), true, `Missing Studio utility class: ${className}`);
-  }
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.match(css, /workspace-mobile-nav/);
 });
-
 
 test('frontend exports reusable Studio motion primitives', () => {
   const primitivesContent = readFileSync(
@@ -86,20 +53,11 @@ test('frontend exports reusable Studio motion primitives', () => {
 });
 
 
-test('frontend no longer uses the previous blue product palette', () => {
-  const oldColors = ['#17324d', '#245fce', '#1e51b3', '#10263a', '#102a43', '#f8f8f4', '#f3f1ea'];
-  const violations = [];
-
-  for (const file of readSourceFiles(sourceRoot)) {
-    const content = file.content.toLowerCase();
-    for (const color of oldColors) {
-      if (content.includes(color)) violations.push(`${file.path}: ${color}`);
-    }
-  }
-
-  assert.deepEqual(violations, []);
+test('workspace no longer displays fabricated engine status', () => {
+  const matches = readSourceFiles(sourceRoot)
+    .filter(({ content }) => /telemetry active|studio engine online|studio engine synced/i.test(content));
+  assert.deepEqual(matches.map(({ path }) => path), []);
 });
-
 
 test('frontend copy contains no common mojibake characters', () => {
   const violations = readSourceFiles(sourceRoot)

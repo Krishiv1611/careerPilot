@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 
 TERMINAL_APPLICATION_STATUSES = {"Rejected", "Withdrawn"}
@@ -31,7 +32,7 @@ def choose_today_action(
             "Keep a real application moving",
             next_action,
             "Review application",
-            "/applications",
+            _application_path(application),
             "high",
         )
 
@@ -49,7 +50,7 @@ def choose_today_action(
             "Finish the time-sensitive application task",
             next_action,
             "Open application",
-            "/applications",
+            _application_path(application),
             "high",
         )
 
@@ -105,8 +106,8 @@ def choose_today_action(
             "Your application plan",
             "Complete the next recorded action",
             application["next_action"],
-            "Open applications",
-            "/applications",
+            "Open application",
+            _application_path(application),
             "normal",
         )
 
@@ -131,6 +132,30 @@ def _action(kind, eyebrow, title, description, action, path, urgency):
         "path": path,
         "urgency": urgency,
     }
+
+
+def application_schedule(applications):
+    entries = []
+    for application in applications:
+        if application["status"] in TERMINAL_APPLICATION_STATUSES:
+            continue
+        title = " at ".join(filter(None, (application.get("job_title"), application.get("company"))))
+        for field, label in (("deadline", "Deadline"), ("follow_up_at", "Follow-up")):
+            if value := application.get(field):
+                entries.append({
+                    "id": f"{application['id']}-{field}",
+                    "date": value.date().isoformat(),
+                    "title": title or "Application",
+                    "label": label,
+                    "path": _application_path(application),
+                })
+    return sorted(entries, key=lambda entry: (entry["date"], entry["title"], entry["id"]))
+
+
+def _application_path(application):
+    if application_id := application.get("id"):
+        return f"/applications?{urlencode({'application': application_id})}"
+    return "/applications"
 
 
 def _as_utc(value):

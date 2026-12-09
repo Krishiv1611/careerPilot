@@ -5,24 +5,19 @@ import {
   ArrowUpRight,
   Bookmark,
   BriefcaseBusiness,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Flame,
-  Gauge,
   Loader2,
   MapPin,
   Plus,
   Search,
-  ShieldAlert,
-  ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { ApplicationPackModal } from './Applications';
-import api, {
+import {
   addCustomJob,
   analyzeJobMatch,
   createApplication,
@@ -30,346 +25,76 @@ import api, {
   dismissJob,
   getAllJobs,
   getCandidateProfile,
+  getSavedJobs,
   saveJob,
+  unsaveJob,
 } from '../services/api';
-import { applyJobState, applySavedJobState, filterJobsByHealth } from '../app/job-workspace';
+import { apiErrorMessage } from '../app/api-errors';
+import { applyJobState, applySavedJobState, filterJobsByChecklist } from '../app/job-workspace';
 import { StudioButton, StudioCard, StudioMotionDrawer } from '../components/studio/StudioPrimitives';
 import { cn } from '../lib/utils';
 
 const MotionDiv = motion.div;
 
-const getSavedJobs = async () => {
-  const response = await api.get('/jobs/saved');
-  return response.data;
-};
+const EMPTY_CUSTOM_JOB = { title: '', company: '', location: '', url: '', description: '' };
 
-const unsaveJob = async (jobId) => {
-  const response = await api.post(`/jobs/${jobId}/unsave`);
-  return response.data;
-};
+function PostingSource({ status }) {
+  const label = {
+    verified_ats: 'Employer job board',
+    verified: 'Link checked',
+    candidate: 'Search result',
+    user_entered: 'Added manually',
+  }[status];
 
-export const RoleHealthScoreBadge = ({ score = 100, verdict = '', size = 'sm', pulse = true }) => {
-  const shouldReduceMotion = useReducedMotion();
-  const isHealthy = score >= 70;
-  const isModerate = score >= 50 && score < 70;
+  return label ? (
+    <span className="inline-flex rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-foreground">
+      {label}
+    </span>
+  ) : null;
+}
 
-  const style = isHealthy
-    ? {
-        badge: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/40 shadow-[0_0_12px_rgba(16,185,129,0.3)]',
-        dot: 'bg-emerald-400',
-        ping: 'bg-emerald-400',
-      }
-    : isModerate
-    ? {
-        badge: 'bg-amber-500/10 text-amber-300 border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.3)]',
-        dot: 'bg-amber-400',
-        ping: 'bg-amber-400',
-      }
-    : {
-        badge: 'bg-rose-500/10 text-rose-300 border-rose-500/40 shadow-[0_0_12px_rgba(244,63,94,0.3)]',
-        dot: 'bg-rose-400',
-        ping: 'bg-rose-400',
-      };
-
-  const sizeClass =
-    size === 'xs'
-      ? 'text-[10px] px-2 py-0.5'
-      : size === 'lg'
-      ? 'text-sm px-3.5 py-1'
-      : 'text-xs px-2.5 py-0.5';
+function PostingChecklist({ health }) {
+  const cautions = health.red_flags || [];
+  const details = health.green_flags || [];
 
   return (
-    <motion.span
-      initial={shouldReduceMotion ? undefined : { scale: 0.95, opacity: 0 }}
-      animate={shouldReduceMotion ? undefined : { scale: 1, opacity: 1 }}
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border font-bold select-none',
-        style.badge,
-        sizeClass
-      )}
-      title={`Role Health: ${score}/100 ${verdict ? `(${verdict})` : ''}`}
-    >
-      <span className="relative flex h-1.5 w-1.5 flex-shrink-0">
-        {pulse && !shouldReduceMotion && (
-          <span
-            className={cn(
-              'absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping',
-              style.ping
-            )}
-          />
-        )}
-        <span className={cn('relative inline-flex rounded-full h-1.5 w-1.5', style.dot)} />
-      </span>
-      <span>{score} pts</span>
-      {verdict && <span className="opacity-75 font-medium">· {verdict}</span>}
-    </motion.span>
-  );
-};
-
-const CircularHealthGauge = ({ score = 85 }) => {
-  const shouldReduceMotion = useReducedMotion();
-  const radius = 38;
-  const circumference = 2 * Math.PI * radius;
-  const clampedScore = Math.max(0, Math.min(100, score));
-  const strokeDashoffset = circumference - (clampedScore / 100) * circumference;
-
-  const isHealthy = score >= 70;
-  const isModerate = score >= 50 && score < 70;
-
-  const color = isHealthy
-    ? 'text-emerald-400 stroke-emerald-400'
-    : isModerate
-    ? 'text-amber-400 stroke-amber-400'
-    : 'text-rose-400 stroke-rose-400';
-
-  const glow = isHealthy
-    ? 'drop-shadow-[0_0_10px_rgba(16,185,129,0.5)]'
-    : isModerate
-    ? 'drop-shadow-[0_0_10px_rgba(245,158,11,0.5)]'
-    : 'drop-shadow-[0_0_10px_rgba(244,63,94,0.5)]';
-
-  return (
-    <div className="relative flex items-center justify-center shrink-0">
-      <svg className="h-28 w-28 -rotate-90 transform" viewBox="0 0 96 96">
-        <circle
-          cx="48"
-          cy="48"
-          r={radius}
-          className="stroke-[#1F2937]"
-          strokeWidth="7"
-          fill="none"
-        />
-        <motion.circle
-          cx="48"
-          cy="48"
-          r={radius}
-          className={cn('fill-none stroke-current', color, glow)}
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          initial={{ strokeDashoffset: circumference }}
-          animate={{ strokeDashoffset }}
-          transition={
-            shouldReduceMotion
-              ? { duration: 0 }
-              : { duration: 0.9, ease: 'easeOut' }
-          }
-        />
-      </svg>
-      <div className="absolute flex flex-col items-center justify-center text-center">
-        <span className={cn('text-2xl font-black tracking-tight', color)}>{score}</span>
-        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">/ 100</span>
-      </div>
-    </div>
-  );
-};
-
-const RoleHealthCard = ({ health }) => {
-  if (!health) return null;
-
-  const score = health.role_health_score ?? 100;
-  const isHealthy = score >= 70;
-  const isModerate = score >= 50 && score < 70;
-
-  const ghostRisk = health.ghost_job_risk || 'Low';
-  const isGhostHigh = ghostRisk === 'High';
-  const isGhostMod = ghostRisk === 'Moderate';
-
-  const redFlags = health.red_flags || [];
-  const greenFlags = health.green_flags || [];
-
-  const techCount = health.detected_tech_count ?? 0;
-  const isTechOverload = techCount >= 10 || redFlags.some((f) => /overload|sprawl/i.test(f));
-  const burnoutPatterns = /burnout|crunch|weekend|hats|rockstar|ninja|wizard|guru|24\/7|urgent/i;
-  const burnoutFlags = redFlags.filter((f) => burnoutPatterns.test(f));
-  const boundaryCautions = redFlags.filter((f) => !burnoutPatterns.test(f));
-
-  return (
-    <section className="mt-6 rounded-2xl border border-[#283548] bg-[#171F2C] p-5 sm:p-6 shadow-xl">
-      <div className="flex flex-col gap-4 border-b border-[#283548] pb-5 sm:flex-row sm:items-center sm:justify-between">
+    <section className="rounded-2xl border border-border bg-muted p-5">
+      <h3 className="text-sm font-bold text-foreground">Posting checklist</h3>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">
+        Based on the listing text. Confirm the opening and any flagged details with the employer.
+      </p>
+      <dl className="mt-4 space-y-4 border-t border-border pt-4 text-sm leading-6">
         <div>
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-cyan-400" />
-            <h3 className="text-base font-bold text-slate-100">Role Health &amp; Red Flag Auditor</h3>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Automated reality check on tech stack requirements, burnout flags, and ghost job patterns.
-          </p>
+          <dt className="font-semibold text-foreground">Details to clarify</dt>
+          <dd className="mt-1 text-foreground">
+            {cautions.length > 0 ? (
+              <ul className="list-disc space-y-1 pl-5">
+                {cautions.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            ) : 'No checklist items were flagged in the available text.'}
+          </dd>
         </div>
-
-        <div className="flex items-center gap-3">
-          <RoleHealthScoreBadge score={score} verdict={health.health_verdict} size="lg" />
-        </div>
-      </div>
-
-      <div className="mt-5 grid items-center gap-5 sm:grid-cols-[auto_1fr] rounded-xl border border-[#1F2937] bg-[#0F141C] p-4 sm:p-5">
-        <CircularHealthGauge score={score} />
-
-        <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-            <span>Role Reality Health Meter</span>
-            <span
-              className={
-                isHealthy ? 'text-emerald-400' : isModerate ? 'text-amber-400' : 'text-rose-400'
-              }
-            >
-              {score} / 100 ({score >= 70 ? 'Healthy Role' : score >= 50 ? 'Caution Advised' : 'High Risk Role'})
-            </span>
+        {details.length > 0 && (
+          <div>
+            <dt className="font-semibold text-foreground">Details mentioned</dt>
+            <dd className="mt-1">
+              <ul className="list-disc space-y-1 pl-5 text-foreground">
+                {details.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </dd>
           </div>
-
-          <div className="h-3 w-full overflow-hidden rounded-full bg-[#1F2937]">
-            <motion.div
-              className={cn(
-                'h-full rounded-full transition-all',
-                isHealthy
-                  ? 'bg-gradient-to-r from-emerald-500 to-cyan-400 shadow-[0_0_12px_rgba(16,185,129,0.5)]'
-                  : isModerate
-                  ? 'bg-gradient-to-r from-amber-500 to-yellow-400 shadow-[0_0_12px_rgba(245,158,11,0.5)]'
-                  : 'bg-gradient-to-r from-rose-600 to-red-500 shadow-[0_0_12px_rgba(239,68,68,0.5)]'
-              )}
-              initial={{ width: 0 }}
-              animate={{ width: `${Math.max(5, Math.min(100, score))}%` }}
-              transition={{ duration: 0.8, ease: 'easeOut' }}
-            />
-          </div>
-
-          <div className="flex justify-between text-[10px] font-medium text-slate-400">
-            <span>0 (High Risk)</span>
-            <span className="text-amber-400">50 (Caution)</span>
-            <span className="font-bold text-emerald-400">70+ (Healthy Threshold)</span>
-            <span>100</span>
-          </div>
-        </div>
-      </div>
-
-      {isGhostHigh && (
-        <div className="mt-4 flex items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-rose-200 shadow-[0_0_20px_rgba(244,63,94,0.15)]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-          <div className="text-xs">
-            <p className="font-bold text-rose-300">High Ghost Job Risk Detected</p>
-            <p className="mt-1 text-rose-200/90 leading-relaxed">
-              This posting appears to be from a confidential staffing agency, a placeholder repost, or has a truncated description (&lt;35 words). Confirm the posting on the company direct portal before investing significant effort.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {isGhostMod && (
-        <div className="mt-4 flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-amber-200 shadow-[0_0_20px_rgba(245,158,11,0.15)]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-          <div className="text-xs">
-            <p className="font-bold text-amber-300">Moderate Ghost Job / Speculative Pipeline Risk</p>
-            <p className="mt-1 text-amber-200/90 leading-relaxed">
-              Signals suggest this might be speculative talent pipeline harvesting rather than an active immediate headcount seat.
-            </p>
-          </div>
-        </div>
-      )}
-
-      <div className="mt-4 rounded-xl border border-[#1F2937] bg-[#0F141C] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs">
-            <span className="font-bold text-slate-200">Junior Tech Stack Overload Gauge: </span>
-            <span className="font-semibold text-slate-400">
-              {techCount} technologies detected
-            </span>
-          </div>
-          <span
-            className={cn(
-              'rounded-full border px-2.5 py-0.5 text-xs font-bold',
-              isTechOverload
-                ? 'border-rose-500/40 bg-rose-500/15 text-rose-300 shadow-[0_0_10px_rgba(244,63,94,0.25)]'
-                : techCount >= 2 && techCount <= 6
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)]'
-                : 'border-slate-700 bg-slate-800 text-slate-300'
-            )}
-          >
-            {isTechOverload
-              ? '⚠ Overload Alert'
-              : techCount >= 2 && techCount <= 6
-              ? '✓ Realistic Early-Career Scope'
-              : 'Standard Scope'}
-          </span>
-        </div>
-        <p className="mt-1.5 text-xs text-slate-400">
-          {isTechOverload
-            ? 'Early-career roles requiring 10+ disparate tools frequently conceal unrealistic expectations or multiple roles merged into one.'
-            : techCount >= 2 && techCount <= 6
-            ? 'Focused requirements (2-6 tools) provide healthy onboarding and focused depth for entry-level talent.'
-            : 'Review technology list to ensure alignment with your current stack and growth roadmap.'}
-        </p>
-      </div>
-
-      {burnoutFlags.length > 0 && (
-        <div className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 shadow-[0_0_15px_rgba(244,63,94,0.15)]">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-rose-300">
-            <Flame className="h-4 w-4 text-rose-400" />
-            <span>Burnout Phrasing &amp; Culture Warnings ({burnoutFlags.length})</span>
-          </div>
-          <ul className="mt-2.5 space-y-1.5 text-xs text-rose-200">
-            {burnoutFlags.map((flag, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />
-                <span>{flag}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-rose-300">
-            <AlertTriangle className="h-4 w-4 text-rose-400" />
-            <span>Role Boundaries &amp; Cautions ({boundaryCautions.length})</span>
-          </div>
-          {boundaryCautions.length > 0 ? (
-            <ul className="mt-2.5 space-y-1.5 text-xs text-rose-200/90">
-              {boundaryCautions.map((flag, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400" />
-                  <span>{flag}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2.5 text-xs italic text-rose-400/80">
-              No disguised roles or boundary ambiguities detected.
-            </p>
-          )}
-        </div>
-
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>Workplace Culture Green Flags ({greenFlags.length})</span>
-          </div>
-          {greenFlags.length > 0 ? (
-            <ul className="mt-2.5 space-y-1.5 text-xs text-emerald-200/90">
-              {greenFlags.map((flag, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-                  <span>{flag}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2.5 text-xs italic text-emerald-400/80">
-              Standard benefits and role scoping.
-            </p>
-          )}
-        </div>
-      </div>
+        )}
+      </dl>
     </section>
   );
-};
+}
 
 const MatchSummary = ({ match, jobId }) => (
-  <div className="mt-4 border-t border-[#283548] pt-4 text-slate-200">
+  <div className="mt-4 border-t border-border pt-4 text-foreground">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p className="text-2xl font-black text-cyan-400">{Math.round(match.coverage_percent)}%</p>
-        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+        <p className="text-2xl font-bold text-primary">{Math.round(match.coverage_percent)}%</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
           Detected requirement coverage
         </p>
       </div>
@@ -377,19 +102,23 @@ const MatchSummary = ({ match, jobId }) => (
         className={cn(
           'rounded-full px-2.5 py-1 text-xs font-bold',
           match.eligibility_status === 'eligible'
-            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
             : match.eligibility_status === 'not_eligible'
-            ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-            : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+            : 'bg-amber-50 text-amber-700 border border-amber-200'
         )}
       >
-        {match.eligibility_status.replace('_', ' ')}
+        {{
+          eligible: 'No blockers detected',
+          not_eligible: 'Review possible gaps',
+          needs_review: 'Needs review',
+        }[match.eligibility_status] || 'Needs review'}
       </span>
     </div>
-    <ul className="mt-3 space-y-1 text-xs leading-5 text-slate-300">
+    <ul className="mt-3 space-y-1 text-xs leading-5 text-foreground">
       {match.eligibility_reasons.map((reason) => (
         <li key={reason} className="flex items-start gap-2">
-          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400" />
+          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
           <span>{reason}</span>
         </li>
       ))}
@@ -398,7 +127,7 @@ const MatchSummary = ({ match, jobId }) => (
       {match.matched_skills.map((skill) => (
         <span
           key={skill}
-          className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-bold text-emerald-300"
+          className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700"
         >
           Evidence: {skill}
         </span>
@@ -406,7 +135,7 @@ const MatchSummary = ({ match, jobId }) => (
       {match.missing_skills.map((skill) => (
         <span
           key={skill}
-          className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 text-[11px] font-bold text-amber-300"
+          className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-700"
         >
           Gap: {skill}
         </span>
@@ -414,7 +143,7 @@ const MatchSummary = ({ match, jobId }) => (
     </div>
     <Link
       to={`/profile/tailor?job=${jobId}`}
-      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 hover:brightness-105 transition"
+      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-md  hover:brightness-105 transition"
     >
       <Sparkles className="h-3.5 w-3.5" />
       <span>Tailor resume for this job</span>
@@ -423,46 +152,36 @@ const MatchSummary = ({ match, jobId }) => (
 );
 
 const EmptySearchState = () => (
-  <div className="rounded-2xl border border-dashed border-[#283548] bg-[#0F141C] px-6 py-16 text-center text-slate-100">
-    <BriefcaseBusiness className="mx-auto h-10 w-10 text-cyan-400/60" />
-    <h2 className="mt-4 text-lg font-bold text-slate-100">Search for your first role</h2>
-    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">
+  <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center text-foreground">
+    <BriefcaseBusiness className="mx-auto h-10 w-10 text-primary" />
+    <h2 className="mt-4 text-lg font-bold text-foreground">Search for your first role</h2>
+    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
       Try a clear role such as &quot;Python backend developer&quot;, choose India or a city, and select full-time or internship.
     </p>
   </div>
 );
 
 const EmptySavedState = ({ onBrowse }) => (
-  <div className="rounded-2xl border border-dashed border-[#283548] bg-[#0F141C] px-6 py-16 text-center text-slate-100">
-    <Bookmark className="mx-auto h-10 w-10 text-cyan-400/60" />
-    <h2 className="mt-4 text-lg font-bold text-slate-100">No saved jobs yet</h2>
-    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">
-      When searching for jobs in the Live Search Results tab, click &quot;Save job&quot; on any role to keep it permanently saved in this tab across searches.
+  <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center text-foreground">
+    <Bookmark className="mx-auto h-10 w-10 text-primary" />
+    <h2 className="mt-4 text-lg font-bold text-foreground">No saved jobs yet</h2>
+    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+      Save a search result or add a listing to review it later.
     </p>
     <button
       type="button"
       onClick={onBrowse}
-      className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#171F2C] border border-[#283548] px-4 py-2.5 text-sm font-bold text-slate-200 hover:border-cyan-500/50 hover:text-white transition-colors cursor-pointer"
+      className="mt-5 inline-flex items-center gap-2 rounded-xl bg-muted border border-border px-4 py-2.5 text-sm font-bold text-foreground hover:border-blue-200 hover:text-foreground transition-colors cursor-pointer"
     >
-      <Search className="h-4 w-4 text-cyan-400" /> Browse Live Search Results
+      <Search className="h-4 w-4 text-primary" /> Browse search results
     </button>
   </div>
 );
 
 const JobCard = ({ job, active, onSelect, onToggleSave, onOpenPack, updatingState }) => {
   const shouldReduceMotion = useReducedMotion();
-  const score = job.job_health?.role_health_score ?? 100;
   const isSaved = job.user_state === 'saved';
-
-  const ghostRisk = job.job_health?.ghost_job_risk || 'Low';
-  const isGhostHigh = ghostRisk === 'High';
-  const isGhostMod = ghostRisk === 'Moderate';
-
-  const redFlags = job.job_health?.red_flags || [];
-  const techCount = job.job_health?.detected_tech_count ?? 0;
-  const isTechOverload = techCount >= 10 || redFlags.some((f) => /overload|sprawl/i.test(f));
-  const burnoutPatterns = /burnout|crunch|weekend|hats|rockstar|ninja|wizard|guru|24\/7|urgent/i;
-  const burnoutFlags = redFlags.filter((f) => burnoutPatterns.test(f));
+  const checklistItems = job.job_health?.red_flags?.length ?? 0;
 
   return (
     <StudioCard
@@ -472,28 +191,23 @@ const JobCard = ({ job, active, onSelect, onToggleSave, onOpenPack, updatingStat
       className={cn(
         'p-5 transition-all duration-200',
         active
-          ? 'border-cyan-500/60 bg-[#171F2C] shadow-[0_0_20px_-3px_rgba(6,182,212,0.25)]'
-          : 'bg-[#0F141C] border border-[#1F2937] hover:border-cyan-500/40'
+          ? 'border-blue-200 bg-muted '
+          : 'bg-card border border-border hover:border-blue-200'
       )}
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <RoleHealthScoreBadge score={score} verdict={job.job_health?.health_verdict} size="xs" />
+            <PostingSource status={job.verification_status} />
             {isSaved && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-bold text-cyan-300">
-                <Bookmark className="h-3 w-3 fill-cyan-400 text-cyan-400" /> Saved
-              </span>
-            )}
-            {job.verification_status === 'verified' && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                <CheckCircle2 className="h-3 w-3 text-emerald-400" /> Live Listing
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent border border-blue-200 px-2 py-0.5 text-[10px] font-bold text-primary">
+                <Bookmark className="h-3 w-3 fill-cyan-400 text-primary" /> Saved
               </span>
             )}
           </div>
 
-          <h3 className="mt-2.5 text-base font-bold text-slate-100 truncate">{job.title}</h3>
-          <p className="mt-0.5 text-sm font-medium text-slate-400">{job.company}</p>
+          <h3 className="mt-2.5 text-base font-bold text-foreground truncate">{job.title}</h3>
+          <p className="mt-0.5 text-sm font-medium text-muted-foreground">{job.company}</p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -504,48 +218,32 @@ const JobCard = ({ job, active, onSelect, onToggleSave, onOpenPack, updatingStat
             className={cn(
               'rounded-xl p-2 transition-colors cursor-pointer border',
               isSaved
-                ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/25'
-                : 'border-[#1F2937] bg-[#171F2C] text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                ? 'bg-accent border-blue-200 text-primary hover:bg-accent'
+                : 'border-border bg-muted text-muted-foreground hover:text-foreground hover:border-border'
             )}
             title={isSaved ? 'Unsave job' : 'Save job'}
             aria-label={isSaved ? 'Unsave job' : 'Save job'}
           >
-            <Bookmark className={cn('h-4 w-4', isSaved && 'fill-cyan-400 text-cyan-400')} />
+            <Bookmark className={cn('h-4 w-4', isSaved && 'fill-cyan-400 text-primary')} />
           </button>
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2 text-xs">
-        {isGhostHigh && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-bold text-rose-300 shadow-[0_0_10px_rgba(244,63,94,0.25)]">
-            <AlertTriangle className="h-3 w-3 text-rose-400" /> Ghost Risk: High
-          </span>
-        )}
-        {isGhostMod && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.2)]">
-            <AlertTriangle className="h-3 w-3 text-amber-400" /> Ghost Risk: Moderate
-          </span>
-        )}
-        {isTechOverload && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-bold text-rose-300 shadow-[0_0_10px_rgba(244,63,94,0.25)]">
-            <AlertTriangle className="h-3 w-3 text-rose-400" /> Tech Overload ({techCount})
-          </span>
-        )}
-        {burnoutFlags.length > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-bold text-rose-300 shadow-[0_0_10px_rgba(244,63,94,0.25)]">
-            <Flame className="h-3 w-3 text-rose-400" /> Burnout ({burnoutFlags.length})
-          </span>
-        )}
-      </div>
+      {checklistItems > 0 && (
+        <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-amber-700">
+          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+          {checklistItems} {checklistItems === 1 ? 'detail' : 'details'} to clarify
+        </p>
+      )}
 
-      <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-400 border-t border-[#1F2937]/70 pt-3">
+      <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground border-t border-border pt-3">
         <span className="flex items-center gap-1">
-          <MapPin className="h-3.5 w-3.5 text-slate-500" />
+          <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
           {job.location || 'Location not specified'}
         </span>
         {job.employment_type && (
           <span className="flex items-center gap-1">
-            <BriefcaseBusiness className="h-3.5 w-3.5 text-slate-500" />
+            <BriefcaseBusiness className="h-3.5 w-3.5 text-muted-foreground" />
             {job.employment_type}
           </span>
         )}
@@ -558,16 +256,15 @@ const JobCard = ({ job, active, onSelect, onToggleSave, onOpenPack, updatingStat
         <button
           type="button"
           onClick={onSelect}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#171F2C] border border-[#283548] px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:border-cyan-500/50 hover:bg-[#1F2937] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-muted border border-border px-3 py-1.5 text-xs font-semibold text-primary hover:border-blue-200 hover:bg-accent transition-colors cursor-pointer"
         >
-          <Gauge className="h-3.5 w-3.5 text-cyan-400" />
-          <span>Inspect Reality</span>
+          <span>View job details</span>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenPack(job)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] hover:border-slate-500 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted hover:border-slate-500 transition-colors cursor-pointer"
           title="1-Click Complete Application Pack"
         >
           <span>📦 Pack</span>
@@ -599,14 +296,14 @@ const JobInspectorContent = ({
   const isSaved = job.user_state === 'saved';
 
   return (
-    <article className="space-y-6 text-slate-100">
-      <div className="flex items-center justify-between border-b border-[#1F2937] pb-4">
-        <div className="flex items-center gap-1.5 text-xs text-slate-400">
+    <article className="space-y-6 text-foreground">
+      <div className="flex items-center justify-between border-b border-border pb-4">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <button
             type="button"
             onClick={onPrev}
             disabled={!hasPrev}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#283548] bg-[#171F2C] px-2.5 py-1 text-slate-300 hover:border-slate-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted px-2.5 py-1 text-foreground hover:border-border disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5" /> Prev
           </button>
@@ -614,7 +311,7 @@ const JobInspectorContent = ({
             type="button"
             onClick={onNext}
             disabled={!hasNext}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#283548] bg-[#171F2C] px-2.5 py-1 text-slate-300 hover:border-slate-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted px-2.5 py-1 text-foreground hover:border-border disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             Next <ChevronRight className="h-3.5 w-3.5" />
           </button>
@@ -623,7 +320,7 @@ const JobInspectorContent = ({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-xl border border-[#283548] bg-[#171F2C] p-2 text-slate-400 hover:text-slate-100 hover:border-slate-600 transition-colors cursor-pointer"
+          className="rounded-xl border border-border bg-muted p-2 text-muted-foreground hover:text-foreground hover:border-border transition-colors cursor-pointer"
           aria-label="Close inspector drawer"
         >
           <X className="h-4 w-4" />
@@ -633,26 +330,17 @@ const JobInspectorContent = ({
       <div className="flex flex-col justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <RoleHealthScoreBadge
-              score={job.job_health?.role_health_score ?? 100}
-              verdict={job.job_health?.health_verdict}
-              size="sm"
-            />
-            {job.verification_status === 'verified' && (
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
-                Live Listing Active
-              </span>
-            )}
+            <PostingSource status={job.verification_status} />
             {isSaved && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-0.5 text-xs font-bold text-cyan-300">
-                <Bookmark className="h-3 w-3 fill-cyan-400 text-cyan-400" /> Saved for Later
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent border border-blue-200 px-2.5 py-0.5 text-xs font-bold text-primary">
+                <Bookmark className="h-3 w-3 fill-cyan-400 text-primary" /> Saved jobs
               </span>
             )}
-            {job.source && <span className="text-xs text-slate-400">via {job.source}</span>}
+            {job.source && job.verification_status !== 'user_entered' && <span className="text-xs text-muted-foreground">via {job.source}</span>}
           </div>
 
-          <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-100">{job.title}</h2>
-          <p className="mt-1 text-base font-semibold text-slate-300">{job.company}</p>
+          <h2 className="mt-3 text-2xl font-bold tracking-tight text-foreground">{job.title}</h2>
+          <p className="mt-1 text-base font-semibold text-foreground">{job.company}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -674,12 +362,12 @@ const JobInspectorContent = ({
               className={cn(
                 'inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer',
                 isSaved
-                  ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25'
-                  : 'border-[#283548] bg-[#171F2C] text-slate-300 hover:border-slate-600'
+                  ? 'border-blue-200 bg-accent text-primary hover:bg-accent'
+                  : 'border-border bg-muted text-foreground hover:border-border'
               )}
               aria-label={isSaved ? 'Unsave job' : 'Save job'}
             >
-              <Bookmark className={cn('h-3.5 w-3.5', isSaved && 'fill-cyan-400 text-cyan-400')} />
+              <Bookmark className={cn('h-3.5 w-3.5', isSaved && 'fill-cyan-400 text-primary')} />
               <span>{isSaved ? 'Saved' : 'Save job'}</span>
             </button>
           )}
@@ -689,7 +377,7 @@ const JobInspectorContent = ({
               type="button"
               onClick={() => onDismissJob(job)}
               disabled={updatingState}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#283548] bg-[#171F2C] px-3.5 py-2 text-xs font-semibold text-slate-400 hover:text-slate-200 hover:border-slate-600 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-muted px-3.5 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground hover:border-border transition-colors cursor-pointer"
               aria-label="Dismiss job"
             >
               <X className="h-3.5 w-3.5" />
@@ -702,7 +390,7 @@ const JobInspectorContent = ({
               type="button"
               onClick={() => onSave(job)}
               disabled={saving}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 hover:brightness-105 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow-md  hover:brightness-105 disabled:opacity-50 cursor-pointer"
             >
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
               <span>{saving ? 'Saving…' : 'Save to applications'}</span>
@@ -714,39 +402,39 @@ const JobInspectorContent = ({
               href={job.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#283548] bg-[#171F2C] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/50 hover:text-white transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-muted px-3.5 py-2 text-xs font-semibold text-foreground hover:border-blue-200 hover:text-foreground transition-colors"
             >
               <span>View listing</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-cyan-400" />
+              <ArrowUpRight className="h-3.5 w-3.5 text-primary" />
             </a>
           )}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 text-xs font-semibold text-slate-300">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#283548] bg-[#171F2C] px-3 py-1.5">
-          <MapPin className="h-3.5 w-3.5 text-cyan-400" /> {job.location || 'Not specified'}
+      <div className="flex flex-wrap gap-2 text-xs font-semibold text-foreground">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1.5">
+          <MapPin className="h-3.5 w-3.5 text-primary" /> {job.location || 'Not specified'}
         </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#283548] bg-[#171F2C] px-3 py-1.5">
-          <BriefcaseBusiness className="h-3.5 w-3.5 text-emerald-400" /> {job.employment_type || 'Type not specified'}
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1.5">
+          <BriefcaseBusiness className="h-3.5 w-3.5 text-emerald-700" /> {job.employment_type || 'Type not specified'}
         </span>
       </div>
 
-      {job.job_health && <RoleHealthCard health={job.job_health} />}
+      {job.job_health && <PostingChecklist health={job.job_health} />}
 
-      <div className="rounded-2xl border border-[#283548] bg-[#171F2C] p-5 shadow-xl">
-        <h3 className="text-sm font-bold text-slate-100">Job description</h3>
-        <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-slate-300">
+      <div className="rounded-2xl border border-border bg-muted p-5 shadow-sm">
+        <h3 className="text-sm font-bold text-foreground">Job description</h3>
+        <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
           {job.description ||
             'The provider did not return a full description. Review the original listing before applying.'}
         </p>
       </div>
 
-      <div className="rounded-2xl border border-[#283548] bg-[#171F2C] p-5 shadow-xl">
+      <div className="rounded-2xl border border-border bg-muted p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-bold text-slate-100">Explainable resume match</p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="text-sm font-bold text-foreground">Explainable resume match</p>
+            <p className="mt-1 text-xs text-muted-foreground">
               Uses your latest resume and shows the evidence behind the result.
             </p>
           </div>
@@ -754,7 +442,7 @@ const JobInspectorContent = ({
             type="button"
             onClick={() => onCheckMatch(job)}
             disabled={!job.id || matching}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 hover:brightness-105 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow-md  hover:brightness-105 disabled:opacity-50 cursor-pointer"
           >
             {matching && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>{matching ? 'Checking…' : 'Check my match'}</span>
@@ -772,7 +460,7 @@ const SearchJobs = () => {
   const [searchResults, setSearchResults] = useState([]);
   const [savedJobs, setSavedJobs] = useState([]);
   const [activeTab, setActiveTab] = useState('search'); // 'search' | 'saved'
-  const [healthFilter, setHealthFilter] = useState('all'); // 'all' | 'healthy' | 'caution'
+  const [checklistFilter, setChecklistFilter] = useState('all');
   const [selectedJob, setSelectedJob] = useState(null);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -786,22 +474,19 @@ const SearchJobs = () => {
   const [packTarget, setPackTarget] = useState(null);
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
   const [isSubmittingCustomJob, setIsSubmittingCustomJob] = useState(false);
-  const [customJobForm, setCustomJobForm] = useState({
-    title: '',
-    company: '',
-    location: 'Remote',
-    description: '',
-  });
+  const [customJobForm, setCustomJobForm] = useState(EMPTY_CUSTOM_JOB);
+  const [customJobError, setCustomJobError] = useState('');
+  const customJobComplete = ['title', 'company', 'description'].every((key) => customJobForm[key].trim());
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && isPasteModalOpen) {
+      if (event.key === 'Escape' && isPasteModalOpen && !isSubmittingCustomJob) {
         setIsPasteModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPasteModalOpen]);
+  }, [isPasteModalOpen, isSubmittingCustomJob]);
 
   useEffect(() => {
     let active = true;
@@ -851,7 +536,7 @@ const SearchJobs = () => {
       const result = await discoverJobs(form);
       setSearchResults(result.jobs);
       setActiveTab('search');
-      const filtered = filterJobsByHealth(result.jobs, healthFilter);
+      const filtered = filterJobsByChecklist(result.jobs, checklistFilter);
       setSelectedJob(filtered[0] || null);
       setWarnings(result.warnings || []);
 
@@ -867,41 +552,30 @@ const SearchJobs = () => {
 
   const handlePasteJobSubmit = async (event) => {
     event.preventDefault();
-    const description = customJobForm.description.trim();
-    if (!description) return;
+    if (!customJobComplete || isSubmittingCustomJob) return;
 
     setIsSubmittingCustomJob(true);
-    setMessage('');
+    setCustomJobError('');
     try {
       const createdJob = await addCustomJob({
-        title: customJobForm.title.trim() || undefined,
-        company: customJobForm.company.trim() || undefined,
-        location: customJobForm.location.trim() || 'Remote',
-        description,
+        title: customJobForm.title.trim(),
+        company: customJobForm.company.trim(),
+        location: customJobForm.location.trim() || null,
+        url: customJobForm.url.trim() || null,
+        description: customJobForm.description.trim(),
       });
 
       setSearchResults((prev) => [createdJob, ...prev]);
       setSavedJobs((prev) => applySavedJobState(prev, createdJob));
-      setHealthFilter('all');
+      setActiveTab('saved');
+      setChecklistFilter('all');
       setSelectedJob(createdJob);
       setIsInspectorOpen(true);
       setIsPasteModalOpen(false);
-      setCustomJobForm({
-        title: '',
-        company: '',
-        location: 'Remote',
-        description: '',
-      });
-
-      const score = createdJob.job_health?.role_health_score;
-      const verdict = createdJob.job_health?.health_verdict;
-      if (score !== undefined) {
-        setMessage(`Job "${createdJob.title}" analyzed! Role Health Score: ${score}/100 (${verdict || 'Audited'}).`);
-      } else {
-        setMessage(`Job "${createdJob.title}" added to your workspace.`);
-      }
+      setCustomJobForm(EMPTY_CUSTOM_JOB);
+      setMessage(`${createdJob.title} added to Saved jobs.`);
     } catch (error) {
-      setMessage(error.response?.data?.detail || error.message || 'Failed to analyze and save job.');
+      setCustomJobError(apiErrorMessage(error, 'Unable to save the job. Your entries are still here.'));
     } finally {
       setIsSubmittingCustomJob(false);
     }
@@ -910,14 +584,14 @@ const SearchJobs = () => {
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     const targetBase = tab === 'saved' ? savedJobs : searchResults;
-    const targetList = filterJobsByHealth(targetBase, healthFilter);
+    const targetList = filterJobsByChecklist(targetBase, checklistFilter);
     setSelectedJob(targetList[0] || null);
   };
 
-  const handleHealthFilterChange = (filter) => {
-    setHealthFilter(filter);
+  const handleChecklistFilterChange = (filter) => {
+    setChecklistFilter(filter);
     const targetBase = activeTab === 'saved' ? savedJobs : searchResults;
-    const targetList = filterJobsByHealth(targetBase, filter);
+    const targetList = filterJobsByChecklist(targetBase, filter);
     if (!targetList.some((j) => (j.id || j.url) === (selectedJob?.id || selectedJob?.url))) {
       setSelectedJob(targetList[0] || null);
     }
@@ -965,7 +639,7 @@ const SearchJobs = () => {
 
       if (activeTab === 'saved' && isSaved) {
         const nextBase = nextSaved;
-        const nextFiltered = filterJobsByHealth(nextBase, healthFilter);
+        const nextFiltered = filterJobsByChecklist(nextBase, checklistFilter);
         setSelectedJob(nextFiltered[0] || null);
       } else {
         setSelectedJob(updated);
@@ -996,7 +670,7 @@ const SearchJobs = () => {
       setSavedJobs(nextSaved);
 
       const currentBase = activeTab === 'saved' ? nextSaved : nextSearch;
-      const currentList = filterJobsByHealth(currentBase, healthFilter);
+      const currentList = filterJobsByChecklist(currentBase, checklistFilter);
       setSelectedJob(currentList[0] || null);
 
       setMessage(`${job.title} was removed from this workspace.`);
@@ -1009,9 +683,8 @@ const SearchJobs = () => {
 
   const baseJobs = activeTab === 'saved' ? savedJobs : searchResults;
   const allCount = baseJobs.length;
-  const healthyCount = filterJobsByHealth(baseJobs, 'healthy').length;
-  const cautionCount = filterJobsByHealth(baseJobs, 'caution').length;
-  const displayedJobs = filterJobsByHealth(baseJobs, healthFilter);
+  const cautionCount = filterJobsByChecklist(baseJobs, 'caution').length;
+  const displayedJobs = filterJobsByChecklist(baseJobs, checklistFilter);
 
   const selectedIndex = displayedJobs.findIndex(
     (j) => (j.id || j.url) === (selectedJob?.id || selectedJob?.url)
@@ -1032,30 +705,23 @@ const SearchJobs = () => {
     if (hasNext) setSelectedJob(displayedJobs[selectedIndex + 1]);
   };
 
-  const healthFilterOptions = useMemo(
+  const checklistFilterOptions = useMemo(
     () => [
       { id: 'all', label: 'All', count: allCount },
-      { id: 'healthy', label: 'Healthy Roles ≥ 70', count: healthyCount, icon: ShieldCheck },
-      { id: 'caution', label: 'Cautions Only', count: cautionCount, icon: AlertTriangle },
+      { id: 'caution', label: 'Details to clarify', count: cautionCount, icon: AlertTriangle },
     ],
-    [allCount, healthyCount, cautionCount]
+    [allCount, cautionCount]
   );
 
   return (
-    <div className="space-y-8 text-slate-100">
+    <div className="space-y-8 text-foreground">
       <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-bold text-cyan-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-ping" />
-              Hero Suite 03 · Reality Auditor
-            </span>
-          </div>
-          <h1 className="mt-2.5 text-3xl font-black tracking-tight text-slate-100 sm:text-4xl">
+          <h1 className="mt-2.5 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
             Find jobs worth applying to
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
-            Dual SerpAPI &amp; Tavily discovery with real-time tech stack audits, ghost-job risk detection, and burnout warning radar before you apply.
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            Search for early-career roles or save a posting you found elsewhere. Compare its requirements with your resume before you apply.
           </p>
         </div>
 
@@ -1063,65 +729,68 @@ const SearchJobs = () => {
           variant="primary"
           size="md"
           icon={Plus}
-          onClick={() => setIsPasteModalOpen(true)}
+          onClick={() => {
+            setCustomJobError('');
+            setIsPasteModalOpen(true);
+          }}
           className="shrink-0"
         >
-          Paste &amp; Analyze Any Job
+          Add a job
         </StudioButton>
       </header>
 
       {/* Dark Studio Search Bar with luminescent query focus */}
       <form
         onSubmit={handleSearch}
-        className="rounded-2xl border border-[#1F2937] bg-[#0F141C] p-4 sm:p-5 shadow-2xl"
+        className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-sm"
       >
         <div className="grid gap-3.5 lg:grid-cols-[1.5fr_0.8fr_0.65fr_auto]">
           <label className="space-y-1.5">
-            <span className="text-xs font-bold text-slate-300">Role or skills</span>
+            <span className="text-xs font-bold text-foreground">Role or skills</span>
             <div className="relative">
-              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
               <input
                 name="query"
                 value={form.query}
                 onChange={updateForm}
                 placeholder="Python backend developer"
-                className="h-11 w-full rounded-xl border border-[#283548] bg-[#171F2C] pl-10 pr-3.5 text-sm text-slate-100 placeholder:text-slate-500 outline-none transition-all duration-200 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 focus:shadow-[0_0_15px_rgba(6,182,212,0.25)]"
+                className="h-11 w-full rounded-xl border border-border bg-muted pl-10 pr-3.5 text-sm text-foreground text-muted-foreground outline-none transition-all duration-200 focus:border-primary focus:ring-2 focus:ring-cyan-500/20 "
               />
             </div>
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-xs font-bold text-slate-300">Location</span>
+            <span className="text-xs font-bold text-foreground">Location</span>
             <div className="relative">
-              <MapPin className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+              <MapPin className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
               <input
                 name="location"
                 value={form.location}
                 onChange={updateForm}
                 placeholder="Bengaluru or India"
-                className="h-11 w-full rounded-xl border border-[#283548] bg-[#171F2C] pl-10 pr-3.5 text-sm text-slate-100 placeholder:text-slate-500 outline-none transition-all duration-200 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 focus:shadow-[0_0_15px_rgba(6,182,212,0.25)]"
+                className="h-11 w-full rounded-xl border border-border bg-muted pl-10 pr-3.5 text-sm text-foreground text-muted-foreground outline-none transition-all duration-200 focus:border-primary focus:ring-2 focus:ring-cyan-500/20 "
               />
             </div>
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-xs font-bold text-slate-300">Type</span>
+            <span className="text-xs font-bold text-foreground">Type</span>
             <select
               name="employment_type"
               value={form.employment_type}
               onChange={updateForm}
-              className="h-11 w-full rounded-xl border border-[#283548] bg-[#171F2C] px-3.5 text-sm text-slate-100 outline-none transition-all duration-200 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 focus:shadow-[0_0_15px_rgba(6,182,212,0.25)] cursor-pointer"
+              className="h-11 w-full rounded-xl border border-border bg-muted px-3.5 text-sm text-foreground outline-none transition-all duration-200 focus:border-primary focus:ring-2 focus:ring-cyan-500/20  cursor-pointer"
             >
-              <option value="full-time" className="bg-[#171F2C] text-slate-100">Full-time</option>
-              <option value="internship" className="bg-[#171F2C] text-slate-100">Internship</option>
-              <option value="contract" className="bg-[#171F2C] text-slate-100">Contract</option>
+              <option value="full-time" className="bg-muted text-foreground">Full-time</option>
+              <option value="internship" className="bg-muted text-foreground">Internship</option>
+              <option value="contract" className="bg-muted text-foreground">Contract</option>
             </select>
           </label>
 
           <button
             type="submit"
             disabled={!form.query.trim() || searching}
-            className="mt-auto inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-6 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 transition cursor-pointer"
+            className="mt-auto inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-sm  hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 transition cursor-pointer"
           >
             {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
             <span>{searching ? 'Filtering…' : 'Search jobs'}</span>
@@ -1132,20 +801,20 @@ const SearchJobs = () => {
       {warnings.map((warning) => (
         <div
           key={warning}
-          className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 shadow-[0_0_15px_rgba(245,158,11,0.1)]"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 "
         >
           {warning}
         </div>
       ))}
 
       {message && (
-        <div className="rounded-xl border border-[#283548] bg-[#171F2C] px-4 py-3 text-sm text-slate-300 shadow-md">
+        <div className="rounded-xl border border-border bg-muted px-4 py-3 text-sm text-foreground shadow-md">
           {message}
         </div>
       )}
 
       {/* Dedicated Workspace Navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1F2937] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -1153,14 +822,14 @@ const SearchJobs = () => {
             className={cn(
               'flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-bold transition-all cursor-pointer',
               activeTab === 'search'
-                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shadow-[0_0_15px_rgba(6,182,212,0.2)]'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                ? 'bg-accent text-primary border border-blue-200 '
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
             )}
           >
             <Search className="h-4 w-4" />
-            <span>Live Search Results</span>
+            <span>Search results</span>
             {searchResults.length > 0 && (
-              <span className="rounded-full bg-cyan-500/20 border border-cyan-500/30 px-2 py-0.5 text-xs font-semibold text-cyan-200">
+              <span className="rounded-full bg-accent border border-blue-200 px-2 py-0.5 text-xs font-semibold text-primary">
                 {searchResults.length}
               </span>
             )}
@@ -1172,26 +841,26 @@ const SearchJobs = () => {
             className={cn(
               'flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-bold transition-all cursor-pointer',
               activeTab === 'saved'
-                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shadow-[0_0_15px_rgba(6,182,212,0.2)]'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                ? 'bg-accent text-primary border border-blue-200 '
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
             )}
           >
             <Bookmark className="h-4 w-4" />
-            <span>Saved for Later</span>
-            <span className="rounded-full bg-cyan-500/20 border border-cyan-500/30 px-2 py-0.5 text-xs font-semibold text-cyan-200">
+            <span>Saved jobs</span>
+            <span className="rounded-full bg-accent border border-blue-200 px-2 py-0.5 text-xs font-semibold text-primary">
               {savedJobs.length}
             </span>
           </button>
         </div>
 
-        {/* Animated Health Filter Tabs (layoutId="job-health-filter-pill") */}
+        {/* Animated Health Filter Tabs (layoutId="job-checklist-filter-pill") */}
         <div
           role="tablist"
-          aria-label="Role health filter"
-          className="flex items-center gap-1.5 rounded-2xl border border-[#1F2937] bg-[#0F141C] p-1 shadow-inner"
+          aria-label="Posting checklist filter"
+          className="flex items-center gap-1.5 rounded-2xl border border-border bg-card p-1 shadow-inner"
         >
-          {healthFilterOptions.map((filter) => {
-            const isSelected = healthFilter === filter.id;
+          {checklistFilterOptions.map((filter) => {
+            const isSelected = checklistFilter === filter.id;
             const FilterIcon = filter.icon;
             return (
               <button
@@ -1199,22 +868,20 @@ const SearchJobs = () => {
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
-                onClick={() => handleHealthFilterChange(filter.id)}
+                onClick={() => handleChecklistFilterChange(filter.id)}
                 className={cn(
                   'relative flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors duration-200 outline-none select-none cursor-pointer',
-                  isSelected ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                  isSelected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 {isSelected && (
                   <MotionDiv
-                    layoutId="job-health-filter-pill"
+                    layoutId="job-checklist-filter-pill"
                     className={cn(
                       'absolute inset-0 rounded-xl border shadow-sm',
-                      filter.id === 'healthy'
-                        ? 'bg-emerald-500/20 border-emerald-500/40 shadow-emerald-500/10'
-                        : filter.id === 'caution'
-                        ? 'bg-amber-500/20 border-amber-500/40 shadow-amber-500/10'
-                        : 'bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border-cyan-500/40 shadow-cyan-500/10'
+                      filter.id === 'caution'
+                        ? 'bg-amber-50 border-amber-200 '
+                        : 'bg-accent border-blue-200 '
                     )}
                     transition={
                       shouldReduceMotion
@@ -1229,7 +896,7 @@ const SearchJobs = () => {
                   <span
                     className={cn(
                       'rounded-md px-1.5 py-0.2 text-[10px] font-bold',
-                      isSelected ? 'bg-white/15 text-white' : 'bg-[#1F2937] text-slate-400'
+                      isSelected ? 'bg-muted text-foreground' : 'bg-accent text-muted-foreground'
                     )}
                   >
                     {filter.count}
@@ -1243,7 +910,7 @@ const SearchJobs = () => {
 
       {loading ? (
         <div className="grid min-h-72 place-items-center">
-          <Loader2 className="h-6 w-6 animate-spin text-cyan-400" />
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
       ) : baseJobs.length === 0 ? (
         activeTab === 'saved' ? (
@@ -1252,8 +919,8 @@ const SearchJobs = () => {
           <EmptySearchState />
         )
       ) : displayedJobs.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#283548] bg-[#0F141C] p-10 text-center text-sm text-slate-400">
-          No roles match the selected filter ({healthFilter === 'healthy' ? 'Healthy Roles ≥ 70' : 'Cautions Only'}).
+        <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
+          No postings have checklist items to clarify.
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1318,7 +985,6 @@ const SearchJobs = () => {
         )}
       </AnimatePresence>
 
-      {/* Universal Paste & Analyze Any Job Modal wrapped in AnimatePresence */}
       <AnimatePresence>
         {isPasteModalOpen && (
           <div
@@ -1333,8 +999,8 @@ const SearchJobs = () => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="fixed inset-0 bg-black/80 backdrop-blur-sm"
-              onClick={() => setIsPasteModalOpen(false)}
+              className="fixed inset-0 bg-black/35 backdrop-blur-sm"
+              onClick={() => !isSubmittingCustomJob && setIsPasteModalOpen(false)}
               aria-hidden="true"
             />
 
@@ -1350,21 +1016,22 @@ const SearchJobs = () => {
                 shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 10 }
               }
               transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-              className="relative w-full max-w-xl rounded-2xl border border-[#283548] bg-[#0F141C] p-6 text-slate-100 shadow-2xl sm:p-7 z-10"
+              className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-card p-6 text-foreground shadow-sm sm:p-7"
             >
-              <div className="flex items-start justify-between border-b border-[#1F2937] pb-4">
+              <div className="flex items-start justify-between border-b border-border pb-4">
                 <div>
-                  <h2 id="paste-job-modal-title" className="text-lg font-black text-slate-100">
-                    Paste &amp; Analyze Any Job
+                  <h2 id="paste-job-modal-title" className="text-lg font-bold text-foreground">
+                    Add a job
                   </h2>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Paste any job description to run an instant 100-point ATS match &amp; Job Reality Red Flag Audit.
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Save a role you found outside CareerPilot. Add the original posting link if you have it.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsPasteModalOpen(false)}
-                  className="rounded-xl p-1.5 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 transition-colors cursor-pointer"
+                  disabled={isSubmittingCustomJob}
+                  className="rounded-xl p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
                   aria-label="Close dialog"
                 >
                   <X className="h-5 w-5" />
@@ -1374,80 +1041,100 @@ const SearchJobs = () => {
               <form onSubmit={handlePasteJobSubmit} className="mt-5 space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block space-y-1.5">
-                    <span className="text-xs font-bold text-slate-300">Role Title</span>
+                    <span className="text-xs font-bold text-foreground">Job title</span>
                     <input
                       type="text"
+                      required
+                      autoFocus
+                      maxLength={200}
                       value={customJobForm.title}
                       onChange={(e) =>
                         setCustomJobForm({ ...customJobForm, title: e.target.value })
                       }
                       placeholder="e.g. Junior Backend Engineer"
-                      className="h-10 w-full rounded-xl border border-[#283548] bg-[#171F2C] px-3 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
+                      className="h-10 w-full rounded-xl border border-border bg-muted px-3 text-sm text-foreground text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-cyan-500/20"
                     />
                   </label>
 
                   <label className="block space-y-1.5">
-                    <span className="text-xs font-bold text-slate-300">Company</span>
+                    <span className="text-xs font-bold text-foreground">Company</span>
                     <input
                       type="text"
+                      required
+                      maxLength={200}
                       value={customJobForm.company}
                       onChange={(e) =>
                         setCustomJobForm({ ...customJobForm, company: e.target.value })
                       }
                       placeholder="e.g. Acme Health"
-                      className="h-10 w-full rounded-xl border border-[#283548] bg-[#171F2C] px-3 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
+                      className="h-10 w-full rounded-xl border border-border bg-muted px-3 text-sm text-foreground text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-cyan-500/20"
                     />
                   </label>
                 </div>
 
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-bold text-slate-300">Location</span>
+                  <span className="text-xs font-bold text-foreground">Location (optional)</span>
                   <input
                     type="text"
+                    maxLength={200}
                     value={customJobForm.location}
                     onChange={(e) =>
                       setCustomJobForm({ ...customJobForm, location: e.target.value })
                     }
                     placeholder="e.g. Remote or Bengaluru"
-                    className="h-10 w-full rounded-xl border border-[#283548] bg-[#171F2C] px-3 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
+                    className="h-10 w-full rounded-xl border border-border bg-muted px-3 text-sm text-foreground text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-cyan-500/20"
                   />
                 </label>
 
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-bold text-slate-300">
-                    Job Description <span className="text-rose-400">*</span>
-                  </span>
+                  <span className="text-xs font-bold text-foreground">Posting URL (optional)</span>
+                  <input
+                    type="url"
+                    maxLength={2083}
+                    value={customJobForm.url}
+                    onChange={(event) => setCustomJobForm({ ...customJobForm, url: event.target.value })}
+                    placeholder="https://"
+                    className="h-10 w-full rounded-xl border border-border bg-muted px-3 text-sm text-foreground text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-cyan-500/20"
+                  />
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-bold text-foreground">Job description</span>
                   <textarea
-                    rows={6}
+                    rows={4}
                     required
+                    maxLength={50000}
                     value={customJobForm.description}
                     onChange={(e) =>
                       setCustomJobForm({ ...customJobForm, description: e.target.value })
                     }
-                    placeholder="Paste raw JD text, requirements, or responsibilities here..."
-                    className="w-full rounded-xl border border-[#283548] bg-[#171F2C] p-3 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
+                    placeholder="Paste the responsibilities and requirements"
+                    className="w-full rounded-xl border border-border bg-muted p-3 text-sm text-foreground text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-cyan-500/20"
                   />
                 </label>
 
-                <div className="flex items-center justify-end gap-3 border-t border-[#1F2937] pt-3">
+                {customJobError && <p className="text-sm text-rose-700" role="alert">{customJobError}</p>}
+
+                <div className="flex items-center justify-end gap-3 border-t border-border pt-3">
                   <button
                     type="button"
                     onClick={() => setIsPasteModalOpen(false)}
-                    className="rounded-xl border border-[#283548] px-4 py-2.5 text-sm font-semibold text-slate-400 hover:bg-white/[0.04] hover:text-slate-200 transition-colors cursor-pointer"
+                    disabled={isSubmittingCustomJob}
+                    className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    disabled={!customJobForm.description.trim() || isSubmittingCustomJob}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 transition cursor-pointer"
+                    disabled={!customJobComplete || isSubmittingCustomJob}
+                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm  hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 transition cursor-pointer"
                   >
                     {isSubmittingCustomJob ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
                       <Plus className="h-4 w-4" />
                     )}
-                    <span>{isSubmittingCustomJob ? 'Auditing role...' : 'Analyze & Save Job'}</span>
+                    <span>{isSubmittingCustomJob ? 'Saving…' : 'Save job'}</span>
                   </button>
                 </div>
               </form>

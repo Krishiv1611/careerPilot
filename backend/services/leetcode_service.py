@@ -85,7 +85,6 @@ def fetch_leetcode_stats(username: str) -> dict:
         "medium_solved": medium_solved,
         "hard_solved": hard_solved,
         "ranking": ranking,
-        "acceptance_rate": 0.0,
     }
     stats["bullet_point"] = format_leetcode_bullet(stats)
     return stats
@@ -98,7 +97,7 @@ def format_leetcode_bullet(stats: dict) -> str:
     hard = stats.get("hard_solved", 0)
     ranking = stats.get("ranking")
 
-    parts = [f"Solved {total}+ algorithmic problems on LeetCode"]
+    parts = [f"Solved {total} problems on LeetCode"]
     breakdown = []
     if medium:
         breakdown.append(f"{medium} Medium")
@@ -108,6 +107,6 @@ def format_leetcode_bullet(stats: dict) -> str:
         parts.append(f"({', '.join(breakdown)})")
 
     if ranking and ranking > 0:
-        parts.append(f"with global contest/platform ranking of #{ranking:,}")
+        parts.append(f"with profile rank #{ranking:,}")
 
     return " ".join(parts) + "."

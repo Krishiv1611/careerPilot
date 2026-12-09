@@ -65,8 +65,8 @@ class GrowthServiceTests(TestCase):
         result = verify_github_growth_submission("https://github.com/student/docker-demo", "docker")
         self.assertTrue(result["verified"])
         self.assertIn("Dockerfile", result["detected_files"])
-        self.assertIsNotNone(result["generated_bullet"])
-        self.assertIn("Docker", result["generated_bullet"])
+        self.assertEqual(["Dockerfile", "docker-compose.yml"], result["matched_files"])
+        self.assertNotIn("generated_bullet", result)
 
     @patch("services.growth_service._fetch_repo_contents")
     @patch("services.growth_service._fetch_repo_meta")

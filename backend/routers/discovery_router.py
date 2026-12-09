@@ -10,7 +10,7 @@ from models.database import get_db
 from models.job_model import Job
 from models.user_model import User
 from services.job_reality_service import audit_job_reality
-from services.user_job_service import set_user_job_state
+from services.user_job_service import MANUAL_JOB_SOURCE, set_user_job_state
 from utils.auth import get_current_user
 
 
@@ -44,7 +44,10 @@ def _save_jobs(db, jobs, user_id):
     saved_jobs = []
 
     for job in jobs:
-        existing_job = db.query(Job).filter(Job.url == job["url"]).first()
+        existing_job = db.query(Job).filter(
+            Job.url == job["url"],
+            Job.source.is_distinct_from(MANUAL_JOB_SOURCE),
+        ).first()
 
         if existing_job:
             existing_job.title = job["title"]

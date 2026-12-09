@@ -7,7 +7,7 @@ from unittest import TestCase
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_ROOT))
 
-from services.today_service import choose_today_action
+from services.today_service import application_schedule, choose_today_action
 
 
 class TodayServiceTests(TestCase):
@@ -28,7 +28,7 @@ class TodayServiceTests(TestCase):
         )
 
         self.assertEqual("follow_up_due", action["kind"])
-        self.assertEqual("/applications", action["path"])
+        self.assertEqual("/applications?application=application-1", action["path"])
         self.assertIn("Email the recruiter", action["description"])
 
     def test_resume_draft_is_next_when_nothing_is_due(self):
@@ -53,3 +53,14 @@ class TodayServiceTests(TestCase):
         )
 
         self.assertEqual("add_resume", action["kind"])
+
+    def test_calendar_schedule_uses_real_dates_and_excludes_closed_applications(self):
+        date = datetime(2026, 12, 9, 12)
+        entries = application_schedule([
+            {"id": "one", "status": "Saved", "job_title": "Intern", "company": "Example",
+             "deadline": date + timedelta(days=1), "follow_up_at": date},
+            {"id": "two", "status": "Rejected", "deadline": date},
+        ])
+        self.assertEqual(["one-follow_up_at", "one-deadline"], [item["id"] for item in entries])
+        self.assertEqual("Intern at Example", entries[0]["title"])
+        self.assertEqual("2026-12-09", entries[0]["date"])

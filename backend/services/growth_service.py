@@ -3,15 +3,16 @@ import json
 import re
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
-from services.growth_blueprint_database import BLUEPRINTS, get_skill_blueprint
+from services.growth_blueprint_database import get_skill_blueprint
 
 
 def build_growth_plan(resume_versions):
     gap_counts = Counter()
 
     for version in resume_versions:
-        gap_counts.update(version.get("missing_skills") or [])
+        gap_counts.update(dict.fromkeys(version.get("missing_skills") or [], 1))
 
     plan = []
     for skill, job_count in gap_counts.most_common(3):
@@ -23,10 +24,10 @@ def build_growth_plan(resume_versions):
             "blueprint_title": blueprint_title,
             "blueprint_available": blueprint is not None,
             "next_action": (
-                f"Build or verify one small project using {skill} according to the blueprint, then submit repository as evidence."
+                f"Build a small project using {skill} and save a link as evidence of your work."
             ),
             "completion_rule": (
-                f"Complete when CareerPilot inspects repository files and verifies authentic {skill} implementation."
+                "Add a link to your work or confirm that you finished it elsewhere."
             ),
         })
 
@@ -35,6 +36,14 @@ def build_growth_plan(resume_versions):
 
 def complete_growth_priority(evidence_url="", external_confirmation=False):
     evidence_url = evidence_url.strip()
+    if evidence_url:
+        try:
+            url = urlsplit(evidence_url)
+            valid_url = url.scheme in {"https", "http"} and url.hostname and not url.username and not url.password
+        except ValueError:
+            valid_url = False
+        if not valid_url:
+            raise ValueError("Enter an evidence link that starts with http:// or https://.")
     if not evidence_url and not external_confirmation:
         raise ValueError("Add an evidence link or explicitly confirm completion outside CareerPilot.")
 
@@ -46,13 +55,17 @@ def complete_growth_priority(evidence_url="", external_confirmation=False):
 
 
 def _extract_github_owner_repo(repo_url: str):
-    match = re.search(r"github\.com/([^/]+)/([^/#?]+)", repo_url)
-    if not match:
-        return None, None
-    owner, repo = match.group(1), match.group(2)
-    if repo.endswith(".git"):
-        repo = repo[:-4]
-    return owner, repo
+    match = re.fullmatch(
+        r"https://github\.com/([a-zA-Z0-9-]{1,39})/([a-zA-Z0-9_.-]{1,104})/?",
+        repo_url.strip(),
+        flags=re.IGNORECASE,
+    )
+    if match:
+        owner, raw_name = match.groups()
+        name = raw_name.removesuffix(".git")
+        if name.strip("."):
+            return owner, name
+    return None, None
 
 
 def _fetch_repo_meta(owner: str, repo: str) -> dict:
@@ -64,8 +77,10 @@ def _fetch_repo_meta(owner: str, repo: str) -> dict:
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             return json.loads(resp.read().decode())
-    except Exception:
-        return {}
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return {}
+        raise
 
 
 def _fetch_repo_contents(owner: str, repo: str) -> list[str]:
@@ -74,76 +89,56 @@ def _fetch_repo_contents(owner: str, repo: str) -> list[str]:
         url,
         headers={"User-Agent": "CareerPilot-CodeInspector/1.0", "Accept": "application/vnd.github.v3+json"},
     )
-    try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            items = json.loads(resp.read().decode())
-            if isinstance(items, list):
-                return [item.get("name", "") for item in items if isinstance(item, dict)]
-            return []
-    except Exception:
-        return []
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        items = json.loads(resp.read().decode())
+        return [item.get("name", "") for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
 
 def verify_github_growth_submission(repo_url: str, required_skill: str) -> dict:
-    """Inspect public GitHub repository to verify authentic project evidence for a skill gap."""
+    """Compare names in a public repository root with a curated project blueprint."""
     owner, repo = _extract_github_owner_repo(repo_url)
+    result = {"verified": False, "reasons": [], "detected_files": [], "matched_files": []}
     if not owner or not repo:
-        return {
-            "verified": False,
-            "reasons": ["Invalid GitHub repository URL. Must be in format https://github.com/owner/repo."],
-            "detected_files": [],
-            "generated_bullet": None,
-        }
+        result["reasons"] = ["Enter a public repository URL in the form https://github.com/owner/repo."]
+        return result
 
-    meta = _fetch_repo_meta(owner, repo)
-    if not meta or not meta.get("name"):
-        return {
-            "verified": False,
-            "reasons": [f"Could not find public GitHub repository '{owner}/{repo}' or repository is private."],
-            "detected_files": [],
-            "generated_bullet": None,
-        }
-
-    contents = _fetch_repo_contents(owner, repo)
-    detected_files = [f for f in contents if f]
-    detected_lower = [f.lower() for f in detected_files]
-
-    reasons = []
     blueprint = get_skill_blueprint(required_skill)
-    required_files = blueprint["required_files"] if blueprint else [required_skill.lower()]
+    if not blueprint:
+        result["reasons"] = ["This skill has no file checklist. You can still save a link to your work."]
+        return result
 
-    matched_files = []
-    for req_file in required_files:
-        req_clean = req_file.lower()
-        if any(req_clean in f for f in detected_lower):
-            matched_files.append(req_file)
+    try:
+        meta = _fetch_repo_meta(owner, repo)
+        if not meta or not meta.get("name"):
+            result["reasons"] = ["GitHub could not find the repository publicly. Check the link and its visibility."]
+            return result
+        contents = _fetch_repo_contents(owner, repo)
+    except (OSError, ValueError):
+        result["reasons"] = ["GitHub could not return the repository files. Try again or save the evidence link."]
+        return result
 
-    if not matched_files:
-        reasons.append(
-            f"Missing required implementation files for {required_skill}. Expected: {', '.join(required_files)}."
-        )
+    expected = [name.casefold() for name in blueprint["required_files"]]
+    matched = []
+    for name in contents:
+        if not name:
+            continue
+        normalized = name.casefold()
+        stem = normalized.rsplit(".", 1)[0]
+        if any(
+            clue == normalized
+            or ("." not in clue and clue in re.split(r"[-_]", stem))
+            for clue in expected
+        ):
+            matched.append(name)
 
-    if len(detected_files) <= 1 and any("readme" in f for f in detected_lower):
-        reasons.append("Repository appears empty or only contains a README file.")
+    result["detected_files"] = [name for name in contents if name]
+    result["matched_files"] = matched
+    result["verified"] = bool(matched)
+    if matched:
+        result["reasons"].append("These root entry names matched the project checklist.")
+    else:
+        result["reasons"].append(f"Missing matching root entries. Checklist entries include {', '.join(blueprint['required_files'])}.")
 
     if meta.get("fork"):
-        reasons.append("Repository is a fork; original contributions must be demonstrated.")
-
-    verified = len(matched_files) > 0 and len(detected_files) > 1
-
-    if verified:
-        reasons.append(f"Successfully verified {required_skill} implementation files: {', '.join(matched_files)}.")
-        bullet = (
-            blueprint["suggested_bullet"]
-            if blueprint
-            else f"Engineered public project utilizing {required_skill.capitalize()} with verifiable GitHub repository implementation."
-        )
-    else:
-        bullet = None
-
-    return {
-        "verified": verified,
-        "reasons": reasons,
-        "detected_files": detected_files,
-        "generated_bullet": bullet,
-    }
+        result["reasons"].append("GitHub identifies this repository as a fork. Record your own contribution separately.")
+    return result

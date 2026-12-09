@@ -20,7 +20,6 @@ class PlatformConnectorsTests(TestCase):
             "medium_solved": 125,
             "hard_solved": 25,
             "ranking": 124500,
-            "acceptance_rate": 62.5,
         }
         bullet = format_leetcode_bullet(stats)
         self.assertIn("245", bullet)
@@ -48,6 +47,8 @@ class PlatformConnectorsTests(TestCase):
         self.assertEqual(150, stats["total_solved"])
         self.assertEqual(75, stats["medium_solved"])
         self.assertEqual(45000, stats["ranking"])
+        self.assertNotIn("acceptance_rate", stats)
+        self.assertIn("profile rank #45,000", stats["bullet_point"])
         self.assertTrue(len(stats["bullet_point"]) > 0)
 
     @patch("services.leetcode_service._query_leetcode_graphql")
@@ -68,6 +69,17 @@ class PlatformConnectorsTests(TestCase):
         self.assertIn("12 public repositories", bullet)
         self.assertIn("Python, TypeScript", bullet)
         self.assertIn("34 stars", bullet)
+
+    @patch("services.github_public_service._query_github_api")
+    def test_github_summary_counts_stars_and_repositories_from_the_same_sample(self, mock_query):
+        mock_query.return_value = [
+            {"name": "app", "language": "Python", "stargazers_count": 5},
+            {"name": "fork", "fork": True, "stargazers_count": 92},
+        ]
+        summary = fetch_github_summary("octocat")
+        self.assertEqual(1, summary["public_repos"])
+        self.assertEqual(5, summary["total_stars"])
+        self.assertEqual(30, summary["sample_limit"])
 
     def test_parse_linkedin_text_profile_extracts_sections(self):
         linkedin_text = """John Doe

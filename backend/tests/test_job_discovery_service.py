@@ -193,12 +193,12 @@ class JobDiscoveryServiceTests(TestCase):
         with patch.dict("os.environ", {"TAVILY_API_KEY": "test_key"}, clear=True):
             mock_module = MagicMock()
             mock_client = MagicMock()
-            mock_client.search.side_effect = ConnectionError("Tavily network timeout")
+            mock_client.search.side_effect = ConnectionError("Tavily request failed using test_key")
             mock_module.TavilyClient.return_value = mock_client
             with patch.dict("sys.modules", {"tavily": mock_module}):
                 jobs, warning = search_tavily("python")
                 self.assertEqual([], jobs)
-                self.assertIn("Tavily search failed: Tavily network timeout", warning)
+                self.assertEqual("Tavily could not complete this search.", warning)
 
     # --- SerpAPI & Fallback Tests ---
     def test_serpapi_unconfigured_returns_clean_warning(self):
@@ -210,11 +210,14 @@ class JobDiscoveryServiceTests(TestCase):
 
     def test_serpapi_search_exception_returns_clean_warning(self):
         from unittest.mock import patch
+        from requests import HTTPError
+
+        provider_error = HTTPError("403 Client Error for url: https://serpapi.com/search.json?api_key=test_serp_key")
         with patch.dict("os.environ", {"SERPAPI_API_KEY": "test_serp_key"}):
-            with patch("requests.get", side_effect=ConnectionError("SerpAPI network error")):
+            with patch("requests.get", side_effect=provider_error):
                 jobs, warning = search_serpapi("python")
                 self.assertEqual([], jobs)
-                self.assertIn("SerpAPI search failed: SerpAPI network error", warning)
+                self.assertEqual("SerpAPI could not complete this search.", warning)
 
     def test_provider_fallback_when_serpapi_fails_and_tavily_succeeds(self):
         def failing_serpapi(_query):

@@ -3,6 +3,7 @@ import re
 from services.ats_scorer_service import calculate_ats_score
 from services.job_discovery_service import is_fresher_job
 from services.skill_extractor import SkillExtractor
+from services.skill_database import SKILL_ALIASES
 
 
 def match_resume_to_job(resume_text, job_description, job_title=""):
@@ -84,7 +85,12 @@ def _requires_senior_experience(job_description, job_title=""):
 
 def _evidence_map(resume_text, matched_skills):
     lines = [line.strip() for line in resume_text.splitlines() if line.strip()]
-    return {
-        skill: [line for line in lines if skill.lower() in line.lower()][:3]
-        for skill in matched_skills
-    }
+    evidence = {}
+    for skill in matched_skills:
+        labels = [skill, *(alias for alias, canonical in SKILL_ALIASES.items() if canonical == skill)]
+        pattern = re.compile(
+            r"(?<![a-z0-9])(?:" + "|".join(map(re.escape, labels)) + r")(?![a-z0-9+#])",
+            re.IGNORECASE,
+        )
+        evidence[skill] = [line for line in lines if pattern.search(line)][:3]
+    return evidence

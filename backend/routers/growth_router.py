@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from models.database import get_db
@@ -22,13 +22,13 @@ router = APIRouter(prefix="/growth", tags=["Growth"])
 
 
 class GrowthCompletionRequest(BaseModel):
-    evidence_url: str | None = None
+    evidence_url: str | None = Field(default=None, max_length=2_048)
     external_confirmation: bool = False
 
 
 class RepoVerificationRequest(BaseModel):
-    repo_url: str
-    skill: str
+    repo_url: str = Field(max_length=2_048)
+    skill: str = Field(max_length=100)
 
 
 @router.get("/plan")
@@ -38,12 +38,15 @@ def get_growth_plan(
 ):
     versions = db.query(ResumeVersion).filter(
         ResumeVersion.user_id == current_user.id
-    ).all()
-    version_data = [
-        {"missing_skills": version.missing_skills or []}
-        for version in versions
-    ]
-    proposed_priorities = build_growth_plan(version_data)
+    ).order_by(ResumeVersion.created_at.desc(), ResumeVersion.id.desc()).all()
+    latest_by_target = {}
+    for version in versions:
+        target = ("job", version.job_id) if version.job_id else (
+            "description", " ".join(version.job_description.split()).casefold()
+        )
+        if target[1]:
+            latest_by_target.setdefault(target, {"missing_skills": version.missing_skills or []})
+    proposed_priorities = build_growth_plan(latest_by_target.values())
     existing = db.query(GrowthPriority).filter(
         GrowthPriority.user_id == current_user.id
     ).all()
@@ -72,13 +75,19 @@ def get_growth_plan(
                 priority.blueprint_title = proposal.get("blueprint_title")
         priorities.append(priority)
 
+    proposed_skills = {priority.skill.casefold() for priority in priorities}
+    priorities.extend(
+        priority for priority in existing
+        if priority.status == "completed" and priority.skill.casefold() not in proposed_skills
+    )
+
     db.commit()
     for priority in priorities:
         db.refresh(priority)
 
     return {
         "priorities": [_priority_response(priority) for priority in priorities],
-        "evidence_source_count": len(versions),
+        "evidence_source_count": len(latest_by_target),
     }
 
 
@@ -91,7 +100,10 @@ def get_blueprint_for_skill(skill: str):
 
 
 @router.post("/verify-repo")
-def verify_repository_evidence(request: RepoVerificationRequest):
+def verify_repository_evidence(
+    request: RepoVerificationRequest,
+    current_user: User = Depends(get_current_user),
+):
     result = verify_github_growth_submission(request.repo_url, request.skill)
     return result
 
@@ -120,23 +132,13 @@ def complete_priority(
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
-    # If evidence is a GitHub repo, inspect it and verify
-    verification = None
-    if request.evidence_url and "github.com" in request.evidence_url:
-        verification = verify_github_growth_submission(request.evidence_url, priority.skill)
-        if verification.get("verified"):
-            completion["completion_source"] = "github_verified"
-
     priority.status = completion["status"]
     priority.completion_source = completion["completion_source"]
     priority.evidence_url = completion["evidence_url"]
     priority.completed_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(priority)
-    resp = _priority_response(priority)
-    if verification:
-        resp["verification"] = verification
-    return resp
+    return _priority_response(priority)
 
 
 def _priority_response(priority):

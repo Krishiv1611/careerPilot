@@ -2,6 +2,7 @@ import re
 
 from services.ats_pdf_service import parse_resume_sections
 from services.skill_extractor import SkillExtractor
+from services.resume_text_signals import BULLET_MARKER, MEASURE_PATTERN
 
 ACTION_VERB_SET = {
     "engineered",
@@ -30,7 +31,7 @@ ACTION_VERB_SET = {
 
 
 def calculate_ats_score(resume_text: str, job_description: str = "") -> dict:
-    """Calculate an authoritative 100-point deterministic ATS diagnostic score.
+    """Score a plain-text resume using CareerPilot's deterministic diagnostic rubric.
 
     Rubric breakdown:
     - Parseability & Contact Hygiene: 25 points
@@ -69,7 +70,7 @@ def calculate_ats_score(resume_text: str, job_description: str = "") -> dict:
         feedback.append("Contact line missing standard email address (-10 pts).")
 
     if parse_pts == 25:
-        strengths.append("Clean, single-column machine-parseable layout with complete contact info.")
+        strengths.append("The text contains a name and email in the contact section.")
     parse_pts = max(0, parse_pts)
 
     # 2. Keyword & Skill Match (35 pts)
@@ -90,7 +91,7 @@ def calculate_ats_score(resume_text: str, job_description: str = "") -> dict:
                     f"Missing critical must-have keywords: {', '.join(sorted(missing_must))} (-{35 - keyword_pts} pts)."
                 )
             else:
-                strengths.append("100% must-have skills matched.")
+                strengths.append("All detected required skill keywords appear in the resume text.")
         elif job_skills:
             matched = set(resume_skills) & set(job_skills)
             ratio = len(matched) / len(job_skills)
@@ -107,30 +108,29 @@ def calculate_ats_score(resume_text: str, job_description: str = "") -> dict:
         resume_skills, _ = extractor.extract_skills(resume_text)
         if len(resume_skills) >= 6:
             keyword_pts = 30
-            strengths.append(f"Strong technical skill density ({len(resume_skills)} skills detected).")
+            strengths.append(f"Technical skill keywords recognized ({len(resume_skills)} skills detected).")
         elif len(resume_skills) >= 3:
             keyword_pts = 22
         else:
             keyword_pts = 12
-            feedback.append("Low technical skill density detected in resume.")
+            feedback.append("Few technical skill keywords were recognized in the resume text.")
 
     keyword_pts = max(0, min(35, keyword_pts))
 
     # 3. Action Verbs & Quantitative Metrics (25 pts)
     lines = [
-        line.strip()
+        BULLET_MARKER.sub("", line, count=1)
         for line in resume_text.splitlines()
-        if line.strip().startswith(("-", "*", "•", "–"))
+        if BULLET_MARKER.match(line)
     ]
     if lines:
         action_count = 0
         metric_count = 0
         for line in lines:
-            clean_line = line.lstrip("-*•– ").strip()
-            words = re.findall(r"\b[A-Za-z]+\b", clean_line.lower())
+            words = re.findall(r"\b[A-Za-z]+\b", line.lower())
             if words and words[0] in ACTION_VERB_SET:
                 action_count += 1
-            if re.search(r"\b\d+(?:\.\d+)?%?|\$\d+", clean_line):
+            if MEASURE_PATTERN.search(line):
                 metric_count += 1
 
         action_ratio = action_count / len(lines)
@@ -138,11 +138,11 @@ def calculate_ats_score(resume_text: str, job_description: str = "") -> dict:
         action_pts = round((action_ratio * 15) + (metric_ratio * 10))
 
         if action_ratio < 0.4:
-            feedback.append("Too few bullet points begin with strong action verbs (-8 pts).")
+            feedback.append("Few bullets start with an action verb from this rubric.")
         if metric_ratio < 0.3:
-            feedback.append("Bullet points lack measurable metrics, numbers, or percentages (-7 pts).")
-        if action_pts >= 18:
-            strengths.append("Strong STAR action verbs and quantitative metrics detected.")
+            feedback.append("Few bullets contain a recognizable measurement. Add a result where you have evidence.")
+        if action_ratio >= 0.4 and metric_ratio >= 0.3:
+            strengths.append("Some bullets start with action verbs and include measurements.")
     else:
         action_pts = 8
         feedback.append("No standard bullet points detected in project or experience sections (-15 pts).")

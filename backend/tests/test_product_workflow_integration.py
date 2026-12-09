@@ -95,6 +95,35 @@ class ProductWorkflowIntegrationTests(TestCase):
         self.assertEqual(200, download_response.status_code, download_response.text)
         self.assertEqual("application/pdf", download_response.headers["content-type"])
 
+    def test_manual_resume_edits_remain_after_approval_and_export(self):
+        version = self._add_version(missing_skills=["Docker"])
+        text = "PROJECTS\n- Built a Python API and added 8 tests."
+        save = self.client.post(
+            f"/resume-studio/versions/{version.id}/draft",
+            json={"content": text},
+        )
+        self.assertEqual(200, save.status_code, save.text)
+        draft = save.json()
+        self.assertEqual("draft", draft["approval_status"])
+        self.assertEqual(version.id, draft["source_version_id"])
+        self.assertEqual(text, draft["content"])
+        self.assertTrue(draft["changes"])
+
+        review = self.client.post(
+            f"/resume-studio/versions/{draft['id']}/review",
+            json={"decisions": [
+                {"change_id": change["id"], "status": "accepted"}
+                for change in draft["changes"]
+            ]},
+        )
+        self.assertEqual(200, review.status_code, review.text)
+        approved = review.json()
+        self.assertEqual(text, approved["content"])
+        self.assertEqual("approved", approved["approval_status"])
+        export = self.client.get(f"/resume-studio/versions/{approved['id']}/download")
+        self.assertEqual(200, export.status_code, export.text)
+        self.assertTrue(export.content.startswith(b"%PDF"))
+
     def test_confirmed_github_evidence_creates_a_new_resume_draft(self):
         source_version = self._add_version(missing_skills=["FastAPI"])
         evidence = GitHubEvidence(
@@ -130,7 +159,10 @@ class ProductWorkflowIntegrationTests(TestCase):
 
         plan_response = self.client.get("/growth/plan")
         self.assertEqual(200, plan_response.status_code, plan_response.text)
-        priority = plan_response.json()["priorities"][0]
+        plan = plan_response.json()
+        self.assertEqual(1, plan["evidence_source_count"])
+        priority = plan["priorities"][0]
+        self.assertEqual(1, priority["job_count"])
         self.assertEqual("Docker", priority["skill"])
         self.assertEqual("active", priority["status"])
 

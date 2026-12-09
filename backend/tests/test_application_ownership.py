@@ -21,6 +21,7 @@ from main import app
 from models.database import Base, get_db
 from models.job_model import Job
 from models.resume_model import Resume
+from models.resume_version_model import ResumeVersion
 from models.user_job_model import UserJob
 from models.user_model import User
 from utils.auth import get_current_user
@@ -96,3 +97,52 @@ class ApplicationOwnershipTests(TestCase):
         dismiss_response = self.client.post(f"/jobs/{self.job.id}/dismiss")
         self.assertEqual(409, dismiss_response.status_code)
         self.assertIn("tracked application", dismiss_response.json()["detail"])
+
+    def _add_resume_version(self, resume, *, status="approved", job_id=None):
+        version = ResumeVersion(
+            id=str(uuid4()), user_id=resume.user_id, resume_id=resume.id,
+            job_id=job_id, job_description="Minimum qualifications:\n- FastAPI\n- Docker",
+            base_content=resume.raw_text, content="Built APIs with FastAPI.",
+            approval_status=status,
+        )
+        self.db.add(version)
+        self.db.commit()
+        return version
+
+    def test_application_rejects_another_students_resume_version(self):
+        version = self._add_resume_version(self.other_resume)
+        response = self.client.post("/applications", json={
+            "job_id": self.job.id, "resume_version_id": version.id, "confirmed": True,
+        })
+
+        self.assertEqual(404, response.status_code)
+
+    def test_application_rejects_a_draft_resume_version(self):
+        version = self._add_resume_version(self.own_resume, status="draft")
+        response = self.client.post("/applications", json={
+            "job_id": self.job.id, "resume_version_id": version.id, "confirmed": True,
+        })
+
+        self.assertEqual(422, response.status_code)
+
+    def test_review_and_interview_use_the_linked_resume_and_posting_snapshot(self):
+        self.job.description = "Role now requires Redis."
+        version = self._add_resume_version(self.own_resume, job_id=self.job.id)
+        response = self.client.post("/applications", json={
+            "job_id": self.job.id, "resume_version_id": version.id, "confirmed": True,
+        })
+        self.assertEqual(200, response.status_code, response.text)
+        application_id = response.json()["id"]
+
+        review_response = self.client.post(f"/applications/{application_id}/autopsy")
+        practice_response = self.client.post(f"/applications/{application_id}/stress-test")
+
+        self.assertEqual(200, review_response.status_code, review_response.text)
+        self.assertEqual(200, practice_response.status_code, practice_response.text)
+        review = review_response.json()
+        practice = practice_response.json()
+        self.assertEqual(["docker"], [item["skill"] for item in review["gaps"]])
+        self.assertEqual("application_version", review["context"]["job_description_source"])
+        self.assertEqual("application_version", review["context"]["resume_source"])
+        self.assertEqual(review["context"], practice["context"])
+        self.assertEqual("Built APIs with FastAPI.", practice["drill_down_questions"][0]["resume_excerpt"])

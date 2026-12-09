@@ -3,10 +3,10 @@
 Each blueprint defines:
 - title: Project name
 - summary: Core architecture and objective
-- required_files: Files that must exist in the GitHub repository (case-insensitive check)
+- required_files: Example root entry names for the project checklist
 - steps: Step-by-step implementation guide
 - starter_snippet: Concrete starting code
-- suggested_bullet: Quantified STAR resume bullet ready for ATS formatting
+- suggested_bullet: Writing prompt for an evidence-backed resume bullet
 """
 
 BLUEPRINTS = {
@@ -32,7 +32,7 @@ COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/pytho
 COPY . .
 USER 1000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]""",
-        "suggested_bullet": "Containerized backend REST API using multi-stage Dockerfile and docker-compose, reducing container image size by 60% and enabling reproducible local dev orchestration.",
+        "suggested_bullet": "Name the service you containerized and the build or deployment steps you handled. Include an image size comparison if you measured it.",
     },
     "kubernetes": {
         "skill": "kubernetes",
@@ -68,7 +68,7 @@ spec:
           httpGet:
             path: /health
             port: 8000""",
-        "suggested_bullet": "Architected declarative Kubernetes deployment manifests with liveness/readiness probes and rolling-update strategy, ensuring zero-downtime deployments.",
+        "suggested_bullet": "Describe the workload you deployed and the probe or rollout behavior you validated.",
     },
     "redis": {
         "skill": "redis",
@@ -93,7 +93,7 @@ def get_cached_or_fetch(key: str, fetch_fn, ttl: int = 300):
     data = fetch_fn()
     r.setex(key, ttl, json.dumps(data))
     return data""",
-        "suggested_bullet": "Engineered Redis cache-aside layer with dynamic TTL and connection pooling, reducing 95th percentile database read latency by 75%.",
+        "suggested_bullet": "Explain where you added caching, how you chose an expiry policy, and what the before-and-after measurements showed.",
     },
     "kafka": {
         "skill": "kafka",
@@ -114,7 +114,7 @@ producer = KafkaProducer(
     value_serializer=lambda v: json.dumps(v).encode('utf-8')
 )
 producer.send('job-events', {'event': 'job_applied', 'timestamp': '2026-10-28'})""",
-        "suggested_bullet": "Implemented event-driven Kafka messaging pipeline with consumer group balancing and dead-letter queue, processing asynchronous workloads reliably.",
+        "suggested_bullet": "Describe which producer or consumer you implemented and how you tested failures and retries.",
     },
     "fastapi": {
         "skill": "fastapi",
@@ -139,7 +139,7 @@ class UserRegister(BaseModel):
 @app.post("/register")
 async def register(data: UserRegister):
     return {"status": "ok", "user": data.username}""",
-        "suggested_bullet": "Engineered production async REST API using FastAPI and Pydantic v2, serving structured endpoints with auto-generated OpenAPI documentation.",
+        "suggested_bullet": "Name the endpoints you implemented, the validation you added, and how you verified the API behavior.",
     },
     "postgresql": {
         "skill": "postgresql",
@@ -161,7 +161,7 @@ CREATE TABLE applications (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 CREATE INDEX idx_applications_user_status ON applications(user_id, status);""",
-        "suggested_bullet": "Designed relational schema in PostgreSQL with indexed composite queries and automated Alembic migrations, optimizing join execution plans.",
+        "suggested_bullet": "Explain the database change you made, the query it targeted, and what you observed in the execution plan.",
     },
     "react": {
         "skill": "react",
@@ -183,7 +183,7 @@ export function JobTracker() {
   }, []);
   return <div className="p-4">{items.length} Jobs Tracked</div>;
 }""",
-        "suggested_bullet": "Built responsive React web client featuring custom async hooks, optimistic UI updates, and accessibility standards.",
+        "suggested_bullet": "Describe the React feature you built and the tests you ran for loading, errors, or accessibility.",
     },
     "typescript": {
         "skill": "typescript",
@@ -204,7 +204,7 @@ export const JobSchema = z.object({
   salary: z.number().optional(),
 });
 export type Job = z.infer<typeof JobSchema>;""",
-        "suggested_bullet": "Architected type-safe application layer in TypeScript with strict compile-time checks and Zod runtime schema validation.",
+        "suggested_bullet": "Name the TypeScript boundary you made safer and describe what invalid input your validation handled.",
     },
 }
 

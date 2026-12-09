@@ -1,92 +1,68 @@
-import re
+from urllib.parse import quote
 
-GROWTH_BLUEPRINTS = {
-    "docker": {
-        "title": "Production Docker & Containerization Blueprint",
-        "slug": "docker-microservice-blueprint",
-        "growth_url": "/growth?skill=docker",
-    },
-    "kubernetes": {
-        "title": "Kubernetes Cluster Orchestration Blueprint",
-        "slug": "kubernetes-orchestration-blueprint",
-        "growth_url": "/growth?skill=kubernetes",
-    },
-    "fastapi": {
-        "title": "High-Throughput Async FastAPI Architecture",
-        "slug": "fastapi-async-blueprint",
-        "growth_url": "/growth?skill=fastapi",
-    },
-    "redis": {
-        "title": "Distributed Caching & Redis Optimization",
-        "slug": "redis-distributed-caching-blueprint",
-        "growth_url": "/growth?skill=redis",
-    },
-    "postgresql": {
-        "title": "PostgreSQL Indexing & Performance Tuning",
-        "slug": "postgresql-performance-blueprint",
-        "growth_url": "/growth?skill=postgresql",
-    },
-    "testing": {
-        "title": "Automated Testing & CI/CD Pipeline Blueprint",
-        "slug": "cicd-testing-blueprint",
-        "growth_url": "/growth?skill=testing",
-    },
+from services.growth_blueprint_database import get_skill_blueprint
+from services.matching_service import match_resume_to_job
+from services.skill_extractor import SkillExtractor
+
+
+CLOSED_OUTCOMES = {
+    "rejected": "Marked rejected. CareerPilot has no confirmed reason from the employer.",
+    "withdrawn": "Marked withdrawn.",
+    "ghosted": "Marked as no response. CareerPilot has no confirmed outcome from the employer.",
 }
 
 
 def run_application_autopsy(
     resume_text: str,
     job_description: str,
-    rejection_feedback: str = "",
+    application_notes: str = "",
     status: str = "rejected",
 ) -> dict:
-    resume_lower = (resume_text or "").lower()
-    jd_lower = (job_description or "").lower()
-
-    status_clean = (status or "rejected").strip().lower()
-    is_rejected = status_clean in ("rejected", "withdrawn", "ghosted")
-    mode = "post_mortem" if is_rejected else "pre_mortem"
-    severity = "CRITICAL" if is_rejected else "HIGH"
-
-    missing_skill = "docker"
-    recommended_bp = dict(GROWTH_BLUEPRINTS["docker"])
-
-    # Identify critical JD requirement missing from resume
-    for key, bp in GROWTH_BLUEPRINTS.items():
-        if key in jd_lower and key not in resume_lower:
-            missing_skill = key
-            recommended_bp = dict(bp)
-            break
-
-    severity_tag = "FATAL" if is_rejected else ("HIGH_RISK" if missing_skill in jd_lower else "MODERATE_RISK")
-
-    if mode == "post_mortem":
-        fatal_blocker = f"Missing core requirement: {missing_skill.upper()} was mandated by the JD but absent on resume"
-        why_it_disqualified = (
-            rejection_feedback
-            if rejection_feedback
-            else "Automated ATS parsers scored the resume below keyword threshold, triggering automated recruiter reject filter."
-        )
-    else:
-        fatal_blocker = f"Pre-Mortem Risk: {missing_skill.upper()} is mandated by the JD but absent from your resume"
-        why_it_disqualified = (
-            "Pre-mortem risk detected: High probability of automated ATS or recruiter rejection due to missing mandatory qualification before technical screen."
-        )
-
-    recommended_bp["growth_url"] = f"/growth?skill={missing_skill}"
-
-    return {
-        "mode": mode,
-        "severity": severity,
-        "severity_tag": severity_tag,
-        "missing_skill": missing_skill,
-        "fatal_blocker": fatal_blocker,
-        "why_it_disqualified": why_it_disqualified,
-        "recommended_blueprint": recommended_bp,
-        "recovery_time_hours": 48,
-        "actionable_fix_steps": [
-            f"1. Complete the 48-hour {recommended_bp['title']} in CareerPilot Growth Studio.",
-            "2. Push verified GitHub code repository with README and test suite.",
-            "3. Click 'Verify Evidence' to permanently clear this gap from future applications.",
-        ],
+    """Compare the available documents and surface gaps as reviewable evidence."""
+    outcome = CLOSED_OUTCOMES.get(status.strip().lower())
+    review = {
+        "mode": "post_mortem" if outcome else "pre_mortem",
+        "outcome_summary": outcome,
+        "application_notes": application_notes.strip() or None,
+        "summary": "A resume and job description are needed to compare requirements.",
+        "gaps": [],
     }
+    if not resume_text.strip() or not job_description.strip():
+        return review
+
+    match = match_resume_to_job(resume_text, job_description)
+    required = set(match["missing_must_haves"])
+    missing = sorted(match["missing_skills"], key=lambda skill: (skill not in required, skill))
+    if not missing:
+        review["summary"] = (
+            "Every recognized skill in the job description also appears in the resume."
+            if match["requirements"]
+            else "No skills from the CareerPilot catalog were identified in this job description."
+        )
+        return review
+
+    posting_excerpts = {}
+    extractor = SkillExtractor()
+    for line in job_description.splitlines():
+        if not line.strip():
+            continue
+        skills, _ = extractor.extract_skills(line)
+        for skill in skills:
+            posting_excerpts.setdefault(skill, line.strip())
+
+    review["summary"] = (
+        "These skills appear in the job description and were not found in the resume. "
+        "Add a concrete example for any skill you already have."
+    )
+    for skill in missing:
+        blueprint = get_skill_blueprint(skill)
+        review["gaps"].append({
+            "skill": skill,
+            "required": skill in required,
+            "posting_excerpt": posting_excerpts.get(skill),
+            "blueprint": {
+                "title": blueprint["title"],
+                "url": f"/growth?skill={quote(blueprint['skill'], safe='')}",
+            } if blueprint else None,
+        })
+    return review

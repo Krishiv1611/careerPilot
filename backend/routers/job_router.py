@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from sqlalchemy.orm import Session
 
 from models.database import get_db
@@ -14,7 +14,7 @@ from models.user_job_model import UserJob
 from models.schemas import JobResponseModel
 from models.user_model import User
 from services.matching_service import match_resume_to_job
-from services.user_job_service import find_user_job, set_user_job_state, should_show_user_job
+from services.user_job_service import MANUAL_JOB_SOURCE, find_user_job, set_user_job_state, should_show_user_job
 from utils.auth import get_current_user
 
 
@@ -22,11 +22,25 @@ router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
 
 class CustomJobRequest(BaseModel):
-    title: str | None = None
-    company: str | None = None
-    description: str
-    location: str | None = "Remote"
-    url: str | None = None
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(min_length=1, max_length=200)
+    company: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=50000)
+    location: str | None = Field(default=None, max_length=200)
+    url: HttpUrl | None = None
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def strip_posting_url(cls, value):
+        return (value.strip() or None) if isinstance(value, str) else value
+
+    @field_validator("url")
+    @classmethod
+    def validate_posting_url(cls, value):
+        if value and (value.host == "custom-job.local" or value.username or value.password):
+            raise ValueError("Enter a posting URL without credentials.")
+        return value
 
 
 @router.post("/custom", response_model=JobResponseModel)
@@ -35,34 +49,21 @@ def add_custom_job(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    desc = (request.description or "").strip()
-    if not desc:
-        raise HTTPException(status_code=400, detail="Job description text is required.")
-
-    title = (request.title or "").strip() or "Software Engineer"
-    company = (request.company or "").strip() or "Target Company"
-    location = (request.location or "").strip() or "Remote"
-
-    job_id = str(uuid4())
     job = Job(
-        id=job_id,
-        title=title,
-        company=company,
-        location=location,
-        employment_type="Full-time",
-        experience_level="Entry level",
-        description=desc,
-        url=request.url or f"https://custom-job.local/{job_id}",
-        source="Direct Paste",
-        verification_status="verified_user",
+        id=str(uuid4()),
+        title=request.title,
+        company=request.company,
+        location=request.location or None,
+        description=request.description,
+        url=str(request.url) if request.url else None,
+        source=MANUAL_JOB_SOURCE,
+        verification_status="user_entered",
         fetched_at=datetime.now(timezone.utc),
     )
     db.add(job)
+    db.flush()
     user_job = set_user_job_state(db, current_user.id, job.id, "saved")
-    db.commit()
-    db.refresh(job)
 
-    # Automatically run match and 100-pt ATS diagnostic against active resume
     resume = (
         db.query(Resume)
         .filter(Resume.user_id == current_user.id)
@@ -80,8 +81,8 @@ def add_custom_job(
             **analysis,
         )
         db.add(match)
-        db.commit()
 
+    db.commit()
     return _job_response(job, user_job.state)
 
 
@@ -184,7 +185,7 @@ def _get_user_job(db, job_id, user_id):
     row = find_user_job(db, user_id, job_id, include_dismissed=True)
     if not row:
         job = db.query(Job).filter(Job.id == job_id).first()
-        if not job:
+        if not job or job.source == MANUAL_JOB_SOURCE:
             raise HTTPException(status_code=404, detail="Job not found in your workspace.")
         user_job = set_user_job_state(db, user_id, job.id, "discovered")
         return job, user_job
@@ -199,20 +200,24 @@ def _job_response(job, user_state):
         job.description or "",
         company=job.company or "",
     )
+    legacy_manual_entry = job.source == MANUAL_JOB_SOURCE and job.verification_status == "verified_user"
+    url = job.url
+    if legacy_manual_entry and (url or "").startswith("https://custom-job.local/"):
+        url = None
     return {
         "id": job.id,
         "title": job.title,
         "company": job.company,
         "location": job.location,
-        "employment_type": job.employment_type,
-        "experience_level": job.experience_level,
+        "employment_type": None if legacy_manual_entry else job.employment_type,
+        "experience_level": None if legacy_manual_entry else job.experience_level,
         "skills": job.skills or [],
         "description": job.description,
         "salary_range": job.salary_range,
-        "url": job.url,
+        "url": url,
         "posted_date": job.posted_date,
         "source": job.source,
-        "verification_status": job.verification_status,
+        "verification_status": "user_entered" if legacy_manual_entry else job.verification_status,
         "fetched_at": job.fetched_at,
         "user_state": user_state,
         "job_health": health,

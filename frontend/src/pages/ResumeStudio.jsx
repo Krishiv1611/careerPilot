@@ -13,8 +13,6 @@ import {
   Code,
   Split,
   FileText,
-  Play,
-  Pause,
 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
@@ -33,10 +31,10 @@ import {
   getResumeVersions,
   promptResumeVersion,
   reviewResumeVersion,
-  scoreResumeLive,
+  saveResumeDraft,
   enhanceBullet,
   exportPdfDirect,
-  getRecruiterXRay,
+  reviewResumeEvidence,
 } from '../services/api';
 import { buildReviewPayload, reviewProgress } from '../app/resume-proposals';
 import { buildEvidenceApprovalPayload, initialEvidenceDraft } from '../app/github-evidence';
@@ -48,211 +46,9 @@ import {
 import { cn } from '../lib/utils';
 
 const MotionDiv = motion.div;
-const MotionButton = motion.button;
-
-const FLUFF_CATALOG = {
-  hardworking: "Replace with evidence of sustained output (e.g. 'Delivered 14 features across 3 sprint cycles')",
-  passionate: "Replace with tangible project contributions or open-source commits",
-  'self-starter': "Replace with autonomous initiative (e.g. 'Spearheaded migration to Docker')",
-  'team player': "Replace with collaboration metrics (e.g. 'Partnered with 4 engineers in agile sprint')",
-  'detail-oriented': "Replace with quality metrics (e.g. 'Achieved 98% test coverage with zero regressions')",
-  'quick learner': "Replace with rapid execution (e.g. 'Mastered Go in 2 weeks to ship payment gateway')",
-  'results-driven': "Replace with specific revenue, latency, or throughput metrics",
-  enthusiastic: "Replace with documented domain achievements",
-  'go-getter': "Replace with proactive architectural contributions",
-};
-
-const STAR_WORD_REPLACEMENTS = {
-  hardworking: 'high-impact',
-  passionate: 'project-focused',
-  'self-starter': 'autonomous contributor',
-  'team player': 'cross-functional collaborator',
-  'detail-oriented': 'quality-driven',
-  'quick learner': 'rapidly adaptable',
-  'results-driven': 'metrics-driven',
-  enthusiastic: 'domain-focused',
-  'go-getter': 'proactive problem-solver',
-};
-
-const autoRemediateFluffText = (text, xrayData) => {
-  let updated = text || '';
-  const detected = xrayData?.fluff_words_detected || [];
-
-  if (xrayData?.remediated_text_preview && detected.length > 0) {
-    return xrayData.remediated_text_preview;
-  }
-
-  const catalog = { ...STAR_WORD_REPLACEMENTS };
-  for (const item of detected) {
-    if (item.word && item.star_alternative) {
-      catalog[item.word.toLowerCase()] = item.star_alternative;
-    }
-  }
-
-  const sortedWords = Object.keys(catalog).sort((a, b) => b.length - a.length);
-  for (const word of sortedWords) {
-    const rep = catalog[word];
-    const regex = new RegExp(`\\b${word.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`, 'gi');
-    updated = updated.replace(regex, (match) => {
-      if (match === match.toUpperCase()) return rep.toUpperCase();
-      if (match[0] === match[0].toUpperCase()) return rep.charAt(0).toUpperCase() + rep.slice(1);
-      return rep;
-    });
-  }
-  return updated;
-};
-
-const renderFluffAnnotatedText = (text, fluffCatalog = FLUFF_CATALOG) => {
-  if (!text) return ' ';
-  const words = Object.keys(fluffCatalog);
-  if (words.length === 0) return text;
-
-  const sorted = [...words].sort((a, b) => b.length - a.length);
-  const regex = new RegExp(`\\b(${sorted.map((w) => w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')})\\b`, 'gi');
-
-  const parts = [];
-  let lastIdx = 0;
-  let match;
-
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIdx) {
-      parts.push(text.substring(lastIdx, match.index));
-    }
-    const matched = match[0];
-    const key = matched.toLowerCase();
-    const replacement = fluffCatalog[key] || 'Replace with concrete quantifiable STAR achievement';
-    const starAlt = STAR_WORD_REPLACEMENTS[key] || 'high-impact';
-
-    parts.push(
-      <span
-        key={`fluff-${match.index}`}
-        className="group relative inline-block rounded bg-amber-400/20 text-amber-200 border border-amber-400/40 px-1.5 py-0.5 font-semibold underline decoration-amber-400 decoration-2 underline-offset-2 transition hover:bg-amber-400/30 cursor-help"
-      >
-        {matched}
-        <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden w-80 rounded-xl border border-[#283548] bg-[#0F141C] p-3 text-left text-xs font-normal text-slate-200 shadow-2xl group-hover:block z-50">
-          <span className="flex items-center gap-1.5 font-bold text-amber-400">
-            <TriangleAlert className="h-4 w-4 text-amber-400 shrink-0" />
-            Fluff Word Detected: "{matched}"
-          </span>
-          <span className="mt-1.5 block text-slate-300 leading-relaxed text-xs">{replacement}</span>
-          <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
-            STAR Swap: "{starAlt}"
-          </span>
-        </span>
-      </span>
-    );
-    lastIdx = regex.lastIndex;
-  }
-
-  if (lastIdx < text.length) {
-    parts.push(text.substring(lastIdx));
-  }
-
-  return parts;
-};
-
-const parseResumeForHotspots = (content) => {
-  const lines = (content || '').split('\n');
-  const headerLines = [];
-  const skillsLines = [];
-  const topBulletLines = [];
-  const otherLines = [];
-
-  let inHeader = true;
-  let inSkills = false;
-  let bulletsFound = 0;
-
-  for (let i = 0; i < lines.length; i++) {
-    const rawLine = lines[i];
-    const trimmed = rawLine.trim();
-
-    if (!trimmed) {
-      if (inHeader && headerLines.length > 0) {
-        inHeader = false;
-      }
-      otherLines.push({ text: rawLine, isBlank: true, index: i });
-      continue;
-    }
-
-    const isHeading =
-      /^(EDUCATION|EXPERIENCE|WORK EXPERIENCE|PROJECTS|TECHNICAL SKILLS|SKILLS|CORE COMPETENCIES|SUMMARY|PROFILE)\b/i.test(trimmed) ||
-      (trimmed.length <= 32 && /^[A-Z\s/&-]+$/.test(trimmed) && !trimmed.includes('.'));
-
-    if (isHeading) {
-      inHeader = false;
-      if (/SKILL|COMPETENC|TECHNOLOG|STACK/i.test(trimmed)) {
-        inSkills = true;
-      } else {
-        inSkills = false;
-      }
-      otherLines.push({ text: rawLine, isHeading: true, index: i });
-      continue;
-    }
-
-    if (inHeader) {
-      if (headerLines.length < 3) {
-        headerLines.push({ text: rawLine, index: i });
-        continue;
-      } else {
-        inHeader = false;
-      }
-    }
-
-    if (inSkills) {
-      skillsLines.push({ text: rawLine, index: i });
-      continue;
-    }
-
-    if (!inSkills && skillsLines.length === 0 && /^technical skills?:/i.test(trimmed)) {
-      skillsLines.push({ text: rawLine, index: i });
-      continue;
-    }
-
-    const isBullet = /^[-*•]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed);
-    if (isBullet && bulletsFound < 2) {
-      topBulletLines.push({ text: rawLine, index: i });
-      bulletsFound++;
-      continue;
-    }
-
-    otherLines.push({ text: rawLine, index: i });
-  }
-
-  if (headerLines.length === 0 && lines.length > 0) {
-    const firstNonEmpty = lines.find((l) => l.trim().length > 0);
-    if (firstNonEmpty) {
-      headerLines.push({ text: firstNonEmpty, index: 0 });
-    }
-  }
-
-  if (skillsLines.length === 0) {
-    const skillCandidate = lines.find((l) => /python|fastapi|docker|react|sql|aws|postgresql|redis/i.test(l) && !topBulletLines.some((b) => b.text === l));
-    if (skillCandidate) {
-      skillsLines.push({ text: skillCandidate, index: -1 });
-    }
-  }
-
-  if (topBulletLines.length === 0) {
-    const bulletCandidates = otherLines.filter((l) => !l.isHeading && !l.isBlank && l.text.trim().length > 30);
-    if (bulletCandidates.length > 0) {
-      topBulletLines.push(bulletCandidates[0]);
-      if (bulletCandidates.length > 1) {
-        topBulletLines.push(bulletCandidates[1]);
-      }
-    }
-  }
-
-  return {
-    headerLines,
-    skillsLines,
-    topBulletLines,
-    otherLines,
-  };
-};
-
-const computeDiffLines = (originalText, remediatedText) => {
+const computeDiffLines = (originalText, editedText) => {
   const origLines = (originalText || '').split('\n');
-  const remLines = (remediatedText || '').split('\n');
+  const remLines = (editedText || '').split('\n');
   const maxLines = Math.max(origLines.length, remLines.length);
   const diff = [];
 
@@ -286,642 +82,59 @@ const computeDiffLines = (originalText, remediatedText) => {
   return diff;
 };
 
-const ScreenProbabilityDial = ({ score = 65 }) => {
-  const shouldReduceMotion = useReducedMotion();
-  const radius = 32;
-  const stroke = 6;
-  const normalizedRadius = radius - stroke * 0.5;
-  const circumference = normalizedRadius * 2 * Math.PI;
-  const strokeDashoffset = circumference - (Math.min(100, Math.max(0, score)) / 100) * circumference;
-
-  const toneColor =
-    score >= 75
-      ? 'text-emerald-400'
-      : score >= 50
-        ? 'text-amber-400'
-        : 'text-rose-400';
-
-  const glowShadow =
-    score >= 75
-      ? 'drop-shadow-[0_0_8px_rgba(16,185,129,0.5)]'
-      : score >= 50
-        ? 'drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]'
-        : 'drop-shadow-[0_0_8px_rgba(244,63,94,0.5)]';
-
-  const badgeStyle =
-    score >= 75
-      ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-      : score >= 50
-        ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-        : 'bg-rose-500/10 text-rose-300 border-rose-500/30';
-
-  return (
-    <div className="flex items-center gap-3.5 bg-[#0F141C] border border-[#1F2937] rounded-xl px-4 py-3">
-      <div className="relative flex h-18 w-18 shrink-0 items-center justify-center">
-        <svg height={radius * 2} width={radius * 2} className="-rotate-90 transform">
-          <circle
-            stroke="#1F2937"
-            fill="transparent"
-            strokeWidth={stroke}
-            r={normalizedRadius}
-            cx={radius}
-            cy={radius}
-          />
-          <circle
-            className={cn(toneColor, glowShadow, !shouldReduceMotion && 'transition-all duration-700 ease-out')}
-            stroke="currentColor"
-            fill="transparent"
-            strokeWidth={stroke}
-            strokeDasharray={`${circumference} ${circumference}`}
-            style={{ strokeDashoffset }}
-            strokeLinecap="round"
-            r={normalizedRadius}
-            cx={radius}
-            cy={radius}
-          />
-        </svg>
-        <div className="absolute flex flex-col items-center">
-          <span className="text-base font-black text-white">{score}%</span>
-          <span className="text-[8px] font-bold uppercase tracking-wider text-slate-400">Callback</span>
-        </div>
-      </div>
-      <div>
-        <div className="flex items-center gap-2">
-          <span className={cn('inline-block rounded-md border px-2 py-0.5 text-xs font-bold', badgeStyle)}>
-            {score >= 75 ? 'Likely Callback' : score >= 50 ? 'Borderline Screen' : 'Disqualification Risk'}
-          </span>
-        </div>
-        <p className="mt-1 text-[11px] text-slate-400">Simulated 6s initial glance pass probability</p>
-      </div>
+const EvidenceReview = ({ data, loading, error, retry }) => (
+  <StudioCard variant="default" className="space-y-5 p-5">
+    <div>
+      <h2 className="text-base font-semibold text-foreground">Evidence review</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Review wording and measurements found in this draft.</p>
     </div>
-  );
-};
-
-const HiringManagerVerdictBanner = ({ xrayData }) => {
-  const shouldReduceMotion = useReducedMotion();
-  const [selectedPersona, setSelectedPersona] = useState('screener');
-  const score = xrayData?.screen_probability ?? 65;
-  const greenFlags = xrayData?.instant_green_flags || [];
-  const redFlags = xrayData?.instant_red_flags || [];
-
-  const personas = {
-    screener: {
-      id: 'screener',
-      label: '⏱️ Screener (6s)',
-      title: 'Recruiter Screener 6-Second Verdict',
-      badge: 'Initial 6s Gatekeeper',
-      subtitle: 'Keyword frequency, bullet scan velocity, and ATS parseability',
-      verdict:
-        xrayData?.reviewer_personas?.screener_verdict ||
-        (score >= 75
-          ? `PASSED (Instant Callback): Rapid 6-second keyword scan identified ${greenFlags.length} high-priority stack matches. Bullet structure enables clean glance velocity with minimal fluff.`
-          : score >= 50
-            ? `BORDERLINE (Manual Review Needed): Found ${greenFlags.length} keyword matches, but buzzwords or formatting friction could trigger a quick rejection in high-volume queues.`
-            : `DISQUALIFY / PASS OVER: Low instant keyword density (${greenFlags.length} matches) and high buzzword clutter. Fails initial 6-second recruiter ATS glance.`),
-    },
-    hiring_manager: {
-      id: 'hiring_manager',
-      label: '💼 Hiring Manager',
-      title: 'Hiring Manager 6-Second Verdict',
-      badge: 'Team Lead & Role Impact',
-      subtitle: 'Role impact, production ownership, and quantifiable outcomes',
-      verdict:
-        xrayData?.reviewer_personas?.hiring_manager_verdict ||
-        xrayData?.hiring_manager_verdict ||
-        'Scanning resume for 6-second role impact, production ownership, and team execution signals...',
-    },
-    tech_lead: {
-      id: 'tech_lead',
-      label: '💻 Tech Lead',
-      title: 'Tech Lead 6-Second Verdict',
-      badge: 'Systems Depth & Rigor',
-      subtitle: 'Code depth, systems architectural skepticism, and scale metrics',
-      verdict:
-        xrayData?.reviewer_personas?.tech_lead_verdict ||
-        (greenFlags.length >= 2
-          ? `STRONG TECHNICAL RIGOR: Quantified engineering claims and production stack depth (${greenFlags.slice(0, 3).join(', ')}). Demonstrates systems thinking beyond classroom exercises.`
-          : `INSUFFICIENT DEPTH: Lacks engineering metrics, system scale indicators, or architectural evidence. High skepticism of production readiness.`),
-    },
-  };
-
-  const personaTabs = [
-    personas.screener,
-    personas.hiring_manager,
-    personas.tech_lead,
-  ];
-
-  const activePersona = personas[selectedPersona] || personas.screener;
-
-  return (
-    <StudioCard variant="default" className="p-5">
-      {/* 3-Reviewer Persona verdict tabs with layoutId="persona-tab-pill" */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F2937] pb-4">
-        <div className="flex items-center gap-2">
-          <StudioBadge variant="cyan" pulse size="sm">
-            Reviewer Persona Lens
-          </StudioBadge>
-          <span className="text-xs font-semibold text-slate-400">
-            Nielsen Norman 6s Decision Deck
-          </span>
-        </div>
-
-        <div
-          role="tablist"
-          className="inline-flex items-center gap-1 rounded-2xl bg-[#080B0F] p-1 border border-[#1F2937]"
-        >
-          {personaTabs.map((tab) => {
-            const isActive = selectedPersona === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setSelectedPersona(tab.id)}
-                className={cn(
-                  'relative px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-colors outline-none select-none flex items-center gap-2 cursor-pointer',
-                  isActive ? 'text-white font-bold' : 'text-slate-400 hover:text-slate-200'
-                )}
-              >
-                {isActive && (
-                  <MotionDiv
-                    layoutId="persona-tab-pill"
-                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-500/40 shadow-sm shadow-cyan-500/10"
-                    transition={
-                      shouldReduceMotion
-                        ? { duration: 0 }
-                        : { type: 'spring', stiffness: 380, damping: 28 }
-                    }
-                  />
-                )}
-                <span className="relative z-10 flex items-center gap-1.5">
-                  <span>{tab.label}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+    {error ? (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-rose-700">
+        <p>{error}</p>
+        <StudioButton variant="secondary" size="sm" onClick={retry}>Retry review</StudioButton>
       </div>
-
-      <div className="mt-4 flex flex-col justify-between gap-4 lg:flex-row lg:items-center border-b border-[#1F2937] pb-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-black text-white">{activePersona.title}</h2>
-            <span className="rounded-full bg-[#171F2C] border border-[#283548] px-2.5 py-0.5 text-[10px] font-bold text-cyan-300">
-              {activePersona.badge}
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-400">{activePersona.subtitle}</p>
-          <div className="mt-3 rounded-xl border border-[#283548] bg-[#0A0E14] p-3.5 text-xs leading-relaxed text-slate-200 font-mono">
-            {activePersona.verdict}
-          </div>
-        </div>
-        <ScreenProbabilityDial score={score} />
-      </div>
-
-      {/* Two-Column Instant Signals */}
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5" /> Instant Green Flags (Glance Winners)
-            </span>
-            <span className="text-[11px] font-semibold text-emerald-400/80">{greenFlags.length} detected</span>
-          </div>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {greenFlags.map((flag) => (
-              <span
-                key={flag}
-                className="inline-flex items-center gap-1 rounded-md bg-[#0F141C] border border-emerald-500/40 px-2 py-1 text-xs font-bold text-emerald-300 shadow-2xs"
-              >
-                <Check className="h-3 w-3 text-emerald-400" />
-                {flag}
-              </span>
-            ))}
-            {greenFlags.length === 0 && (
-              <p className="text-xs text-slate-400">No high-value tech keywords detected in instant glance.</p>
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/[0.05] p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
-              <TriangleAlert className="h-3.5 w-3.5" /> Instant Red Flags (6-Sec Disqualifiers)
-            </span>
-            <span className="text-[11px] font-semibold text-rose-400/80">{redFlags.length} detected</span>
-          </div>
-          <div className="mt-2.5 space-y-1.5">
-            {redFlags.map((flag, idx) => (
-              <div
-                key={idx}
-                className="flex items-start gap-1.5 rounded-md bg-[#0F141C] border border-rose-500/40 px-2.5 py-1 text-xs text-rose-300 shadow-2xs"
-              >
-                <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-rose-400 mt-0.5" />
-                <span>{flag}</span>
-              </div>
-            ))}
-            {redFlags.length === 0 && (
-              <p className="flex items-center gap-1.5 text-xs text-emerald-300">
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-                No immediate 6-second disqualifiers detected.
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-    </StudioCard>
-  );
-};
-
-const RecruiterXRayHeatmap = ({
-  content,
-  xrayData,
-  onAutoRemediate,
-  remediatedPulse,
-  onOpenDiffPreview,
-}) => {
-  const shouldReduceMotion = useReducedMotion();
-  const [heatmapEnabled, setHeatmapEnabled] = useState(true);
-  const [isScanning, setIsScanning] = useState(true);
-  const [activeZoneFilter, setActiveZoneFilter] = useState('all'); // 'all' | 'header' | 'bullets' | 'skills'
-
-  const hotspots = useMemo(() => parseResumeForHotspots(content), [content]);
-  const fluffWords = xrayData?.fluff_words_detected;
-  const fluffCatalog = useMemo(() => {
-    const cat = { ...FLUFF_CATALOG };
-    for (const item of (fluffWords || [])) {
-      if (item.word && item.replacement) {
-        cat[item.word.toLowerCase()] = item.replacement;
-      }
-    }
-    return cat;
-  }, [fluffWords]);
-
-  return (
-    <div className="space-y-4">
-      {/* Simulation Controls & Legend */}
-      <StudioCard variant="default" className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F2937] pb-3">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-500 to-amber-500 px-2.5 py-1 text-xs font-black text-slate-950 shadow-sm">
-              <Eye className="h-3.5 w-3.5" />
-              Nielsen Norman F-Pattern Heatmap
-            </span>
-            <span className="text-xs text-slate-300 font-medium">
-              6-Second Ocular Trajectory Simulation
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setHeatmapEnabled((prev) => !prev)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer select-none',
-                heatmapEnabled
-                  ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
-                  : 'border-[#283548] bg-[#171F2C] text-slate-400'
-              )}
-            >
-              <span className={cn('h-2 w-2 rounded-full', heatmapEnabled ? 'bg-rose-400 animate-pulse' : 'bg-slate-500')} />
-              Heatmap: {heatmapEnabled ? 'Active' : 'Off'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsScanning((prev) => !prev)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer select-none',
-                isScanning
-                  ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
-                  : 'border-[#283548] bg-[#171F2C] text-slate-400'
-              )}
-            >
-              {isScanning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              Scan Beam: {isScanning ? 'Running' : 'Paused'}
-            </button>
-          </div>
-        </div>
-
-        {/* Hotspots Intensity Timeline Legend */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveZoneFilter(activeZoneFilter === 'header' ? 'all' : 'header')}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-bold transition cursor-pointer',
-                activeZoneFilter === 'header'
-                  ? 'border-rose-400 bg-rose-500/20 text-rose-300 ring-1 ring-rose-400'
-                  : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-              )}
-            >
-              🔴 100% Gaze (Sec 0-1) Header Bar
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveZoneFilter(activeZoneFilter === 'bullets' ? 'all' : 'bullets')}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-bold transition cursor-pointer',
-                activeZoneFilter === 'bullets'
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-300 ring-1 ring-amber-400'
-                  : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-              )}
-            >
-              🟠 75% Gaze (Sec 2-4) Top 2 Bullets
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveZoneFilter(activeZoneFilter === 'skills' ? 'all' : 'skills')}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-bold transition cursor-pointer',
-                activeZoneFilter === 'skills'
-                  ? 'border-cyan-400 bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400'
-                  : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'
-              )}
-            >
-              🟡 50% Gaze (Sec 5-6) Skills Stem
-            </button>
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-700/60 bg-slate-800/60 px-2 py-0.5 font-medium text-slate-400">
-              🔵 &lt;15% Gaze Cold Drop-off
-            </span>
-          </div>
-
-          {activeZoneFilter !== 'all' && (
-            <button
-              type="button"
-              onClick={() => setActiveZoneFilter('all')}
-              className="text-[11px] text-cyan-400 hover:underline cursor-pointer"
-            >
-              Reset Filter
-            </button>
+    ) : loading ? (
+      <p role="status" className="text-sm text-muted-foreground">Reviewing this draft...</p>
+    ) : !data ? (
+      <p className="text-sm text-muted-foreground">Add resume text to review it.</p>
+    ) : (
+      <>
+        <section className="border-t border-border pt-4">
+          <h3 className="text-sm font-semibold text-foreground">Wording to strengthen</h3>
+          {data.wording_findings.length ? (
+            <ul className="mt-2 max-h-80 divide-y divide-[#1F2937] overflow-auto">
+              {data.wording_findings.map((finding, index) => (
+                <li key={index} className="py-3 text-sm">
+                  <p className="font-medium text-amber-700">{finding.term} <span className="ml-2 font-normal text-muted-foreground">Line {finding.line_number}</span></p>
+                  <blockquote className="mt-2 break-words border-l-2 border-border pl-3 text-foreground">{finding.excerpt}</blockquote>
+                  <p className="mt-2 text-muted-foreground">{finding.suggestion}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">The wording check found no generic phrases from its list.</p>
           )}
-        </div>
-      </StudioCard>
-
-      {/* Heatmap Inspection Deck with Animated Scan Line */}
-      <div className="relative overflow-hidden rounded-2xl border border-[#1F2937] bg-[#0A0E14] p-4 sm:p-6 font-mono text-xs sm:text-sm leading-6 text-slate-200 space-y-4">
-        {/* Animated Scan Line Sweep */}
-        {heatmapEnabled && isScanning && !shouldReduceMotion && (
-          <MotionDiv
-            aria-hidden="true"
-            className="pointer-events-none absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_20px_rgba(6,182,212,0.9)] z-30"
-            animate={{
-              top: ['0%', '98%', '0%'],
-            }}
-            transition={{
-              duration: 6,
-              ease: 'easeInOut',
-              repeat: Infinity,
-            }}
-          />
-        )}
-
-        {/* Hotspot 1: Header (100% Gaze Intensity) */}
-        {(activeZoneFilter === 'all' || activeZoneFilter === 'header') && (
-          <div
-            className={cn(
-              'relative rounded-xl border-2 p-4 transition-all duration-300',
-              heatmapEnabled
-                ? 'border-rose-500/60 border-l-8 border-l-rose-500 bg-gradient-to-r from-red-500/20 via-amber-500/10 to-transparent shadow-[0_0_20px_rgba(244,63,94,0.2)] ring-1 ring-rose-400/30'
-                : 'border-slate-800 bg-[#0F141C]'
-            )}
-          >
-            <div className="mb-2.5 flex flex-wrap items-center justify-between border-b border-rose-500/30 pb-2 font-sans gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-500/20 border border-rose-500/40 px-2 py-0.5 text-xs font-black text-rose-300 uppercase tracking-wider">
-                  <span className="h-2 w-2 rounded-full bg-rose-400 animate-pulse" />
-                  🎯 Hotspot 1: Header & Target Title (Sec 0-1)
-                </span>
-                {heatmapEnabled && (
-                  <span className="rounded bg-rose-500 px-1.5 py-0.5 text-[10px] font-black text-white uppercase tracking-wider">
-                    F-Top Bar: 100% Heat
-                  </span>
-                )}
-              </div>
-              <span className="text-xs font-bold text-rose-300">Instant Role Match Skim</span>
-            </div>
-            <div className="space-y-1">
-              {hotspots.headerLines.map((line, idx) => (
-                <div key={idx} className="whitespace-pre-wrap">
-                  {renderFluffAnnotatedText(line.text, fluffCatalog)}
-                </div>
+        </section>
+        <section className="border-t border-border pt-4">
+          <h3 className="text-sm font-semibold text-foreground">Measurements in your bullets</h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {data.measured_bullets.length} of {data.bullets_count} detected bullets contain a measurement. Check each against your project records.
+          </p>
+          {data.measured_bullets.length > 0 && (
+            <ul className="mt-2 max-h-64 divide-y divide-[#1F2937] overflow-auto">
+              {data.measured_bullets.map((bullet) => (
+                <li key={bullet.line_number} className="py-3 text-sm">
+                  <p className="font-medium text-emerald-700">{bullet.measures.join(', ')} <span className="ml-2 font-normal text-muted-foreground">Line {bullet.line_number}</span></p>
+                  <blockquote className="mt-2 break-words border-l-2 border-border pl-3 text-foreground">{bullet.excerpt}</blockquote>
+                </li>
               ))}
-            </div>
-          </div>
-        )}
-
-        {/* Hotspot 3: Technical Skills Matrix (50% Gaze Intensity) */}
-        {(activeZoneFilter === 'all' || activeZoneFilter === 'skills') && hotspots.skillsLines.length > 0 && (
-          <div
-            className={cn(
-              'relative rounded-xl border-2 p-4 transition-all duration-300',
-              heatmapEnabled
-                ? 'border-cyan-500/60 border-l-8 border-l-cyan-500 bg-gradient-to-r from-cyan-500/20 via-emerald-500/10 to-transparent shadow-[0_0_20px_rgba(6,182,212,0.2)] ring-1 ring-cyan-400/30'
-                : 'border-slate-800 bg-[#0F141C]'
-            )}
-          >
-            <div className="mb-2.5 flex flex-wrap items-center justify-between border-b border-cyan-500/30 pb-2 font-sans gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-cyan-500/20 border border-cyan-500/40 px-2 py-0.5 text-xs font-black text-cyan-300 uppercase tracking-wider">
-                  <span className="h-2 w-2 rounded-full bg-cyan-400" />
-                  🛠️ Hotspot 3: Technical Skills Matrix (Sec 5-6)
-                </span>
-                {heatmapEnabled && (
-                  <span className="rounded bg-cyan-500 px-1.5 py-0.5 text-[10px] font-black text-slate-950 uppercase tracking-wider">
-                    F-Scan: 50% Heat
-                  </span>
-                )}
-              </div>
-              <span className="text-xs font-bold text-cyan-300">Required Stack Verification</span>
-            </div>
-            <div className="space-y-1">
-              {hotspots.skillsLines.map((line, idx) => (
-                <div key={idx} className="whitespace-pre-wrap">
-                  {renderFluffAnnotatedText(line.text, fluffCatalog)}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Hotspot 2: Top 2 Work/Project Bullets (75% Gaze Intensity) */}
-        {(activeZoneFilter === 'all' || activeZoneFilter === 'bullets') && hotspots.topBulletLines.length > 0 && (
-          <div
-            className={cn(
-              'relative rounded-xl border-2 p-4 transition-all duration-300',
-              heatmapEnabled
-                ? 'border-amber-500/60 border-l-8 border-l-amber-500 bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-transparent shadow-[0_0_20px_rgba(245,158,11,0.2)] ring-1 ring-amber-400/30'
-                : 'border-slate-800 bg-[#0F141C]'
-            )}
-          >
-            <div className="mb-2.5 flex flex-wrap items-center justify-between border-b border-amber-500/30 pb-2 font-sans gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 text-xs font-black text-amber-300 uppercase tracking-wider">
-                  <span className="h-2 w-2 rounded-full bg-amber-400" />
-                  ⚡ Hotspot 2: Top 2 Work/Project Bullets (Sec 2-4)
-                </span>
-                {heatmapEnabled && (
-                  <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-slate-950 uppercase tracking-wider">
-                    F-Mid Stem: 75% Heat
-                  </span>
-                )}
-              </div>
-              <span className="text-xs font-bold text-amber-300">Quantified Technical Impact</span>
-            </div>
-            <div className="space-y-1.5">
-              {hotspots.topBulletLines.map((line, idx) => (
-                <div key={idx} className="whitespace-pre-wrap">
-                  {renderFluffAnnotatedText(line.text, fluffCatalog)}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Cold Drop-off Zone: Other Resume Sections */}
-        {activeZoneFilter === 'all' && hotspots.otherLines.length > 0 && (
-          <div className="space-y-1 pt-3 border-t border-[#1F2937]">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-[11px] font-sans font-bold uppercase tracking-wider text-slate-500">
-                Additional Sections (Secondary Skim)
-              </p>
-              {heatmapEnabled && (
-                <span className="rounded bg-slate-800/80 border border-slate-700/60 px-2 py-0.5 text-[10px] font-bold text-slate-400">
-                  Cold Drop-off Zone (&lt;15% glance time in 6-sec skim)
-                </span>
-              )}
-            </div>
-            <div
-              className={cn(
-                'space-y-1 rounded-xl p-3',
-                heatmapEnabled
-                  ? 'border border-slate-800/80 bg-[#0B0F17]/70 opacity-75 text-slate-400'
-                  : 'bg-[#0F141C] text-slate-300'
-              )}
-            >
-              {hotspots.otherLines.map((line, idx) => (
-                <div
-                  key={idx}
-                  className={cn(
-                    'whitespace-pre-wrap',
-                    line.isHeading && 'font-sans font-bold text-slate-200 mt-3 pt-1 text-xs uppercase tracking-wider'
-                  )}
-                >
-                  {line.isBlank ? ' ' : renderFluffAnnotatedText(line.text, fluffCatalog)}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Fluff Words Action Deck */}
-      <FluffRemediationDeck
-        xrayData={xrayData}
-        onAutoRemediate={onAutoRemediate}
-        remediatedPulse={remediatedPulse}
-        onOpenDiffPreview={onOpenDiffPreview}
-      />
-    </div>
-  );
-};
-
-const FluffRemediationDeck = ({
-  xrayData,
-  onAutoRemediate,
-  remediatedPulse,
-  onOpenDiffPreview,
-}) => {
-  const shouldReduceMotion = useReducedMotion();
-  const fluffWords = xrayData?.fluff_words_detected || [];
-
-  return (
-    <StudioCard variant="default" className="p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F2937] pb-3">
-        <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/20 text-xs font-black text-amber-300 border border-amber-500/40">
-            {fluffWords.length}
-          </span>
-          <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-100">
-            Fluff Words Detected — Actionable STAR Replacements
-          </h3>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 1-Click Auto-Remediate Fluff Button with spring physics and glowing emerald feedback */}
-          <MotionButton
-            type="button"
-            onClick={onAutoRemediate}
-            disabled={fluffWords.length === 0 && !xrayData?.remediated_text_preview}
-            whileHover={!shouldReduceMotion ? { scale: 1.03 } : undefined}
-            whileTap={!shouldReduceMotion ? { scale: 0.97 } : undefined}
-            transition={{ type: 'spring', stiffness: 450, damping: 25 }}
-            className={cn(
-              'relative inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold text-slate-950 transition-all cursor-pointer shadow-lg select-none',
-              remediatedPulse
-                ? 'bg-emerald-400 text-slate-950 ring-4 ring-emerald-400/50 shadow-[0_0_30px_rgba(16,185,129,0.7)]'
-                : 'bg-gradient-to-r from-amber-400 via-emerald-400 to-emerald-500 hover:from-amber-300 hover:to-emerald-400 shadow-emerald-500/25',
-              fluffWords.length === 0 && !xrayData?.remediated_text_preview && 'opacity-40 cursor-not-allowed pointer-events-none'
-            )}
-          >
-            <Sparkles className={cn('h-4 w-4', remediatedPulse ? 'animate-spin' : '')} />
-            <span>{remediatedPulse ? 'Remediated! Recalculating ATS Score...' : '⚡ Auto-Remediate Fluff'}</span>
-            {fluffWords.length > 0 && !remediatedPulse && (
-              <span className="rounded-full bg-slate-950/20 px-2 py-0.5 text-xs font-black text-slate-950">
-                {fluffWords.length}
-              </span>
-            )}
-          </MotionButton>
-
-          {onOpenDiffPreview && (
-            <button
-              type="button"
-              onClick={onOpenDiffPreview}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#283548] bg-[#171F2C] hover:bg-[#1F2937] px-3 py-2 text-xs font-bold text-slate-200 transition cursor-pointer"
-            >
-              <Code className="h-3.5 w-3.5 text-cyan-400" />
-              Live Diff Preview
-            </button>
+            </ul>
           )}
-        </div>
-      </div>
-
-      {fluffWords.length > 0 ? (
-        <div className="mt-3 divide-y divide-[#1F2937]">
-          {fluffWords.map((item, idx) => {
-            const starAlt = item.star_alternative || STAR_WORD_REPLACEMENTS[item.word?.toLowerCase()] || 'high-impact';
-            return (
-              <div key={idx} className="py-3 first:pt-1 last:pb-1">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 text-xs font-bold">
-                    "{item.word}"
-                  </span>
-                  <span className="text-xs text-slate-400 italic">in {item.context}</span>
-                  <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                    STAR Swap: &rarr; "{starAlt}"
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-300 font-medium">
-                  <span className="font-bold text-amber-400">Recruiter Rationale: </span>
-                  {item.replacement}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-3.5 text-xs text-emerald-300 flex items-center justify-between">
-          <span className="flex items-center gap-2 font-medium">
-            <Check className="h-4 w-4 text-emerald-400" />
-            Zero fluff buzzwords detected. Every word conveys technical authority and quantifiable impact!
-          </span>
-        </div>
-      )}
-    </StudioCard>
-  );
-};
+        </section>
+      </>
+    )}
+  </StudioCard>
+);
 
 const StudioCodeEditor = ({
   value,
@@ -933,9 +146,7 @@ const StudioCodeEditor = ({
   instruction,
   setInstruction,
   working,
-  onAutoRemediate,
-  fluffCount,
-  remediatedPulse,
+  hasDraftEdits,
   onOpenDiffPreview,
   onDirectPdfDownload,
   isDownloadingPdf,
@@ -943,7 +154,6 @@ const StudioCodeEditor = ({
 }) => {
   const textareaRef = useRef(null);
   const gutterRef = useRef(null);
-  const shouldReduceMotion = useReducedMotion();
 
   const lines = useMemo(() => (value || '').split('\n'), [value]);
   const lineCount = Math.max(1, lines.length);
@@ -966,24 +176,24 @@ const StudioCodeEditor = ({
   };
 
   return (
-    <div className="flex flex-col rounded-2xl border border-[#1F2937] bg-[#080B0F] overflow-hidden">
+    <div className="flex flex-col rounded-2xl border border-border bg-canvas overflow-hidden">
       {/* Editor Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F2937] bg-[#0F141C] px-4 py-2.5 text-xs text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2.5 text-xs text-foreground">
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 font-bold text-slate-100">
-            <FileText className="h-3.5 w-3.5 text-cyan-400" />
-            resume.md
+          <span className="flex items-center gap-1.5 font-bold text-foreground">
+            <FileText className="h-3.5 w-3.5 text-primary" />
+            Resume draft
           </span>
-          <span className="rounded bg-[#171F2C] border border-[#283548] px-2 py-0.5 text-[10px] font-mono text-slate-400">
+          <span className="rounded bg-muted border border-border px-2 py-0.5 text-[10px] font-mono text-muted-foreground">
             {lineCount} lines · {stats.words} words
           </span>
           {isScoringLive ? (
-            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
               Scoring...
             </span>
           ) : (
-            <span className="text-[11px] text-slate-500">Live ATS Debounced (250ms)</span>
+            <span className="text-xs text-muted-foreground">{hasDraftEdits ? 'Unsaved edits' : 'Saved version'}</span>
           )}
         </div>
 
@@ -991,39 +201,21 @@ const StudioCodeEditor = ({
           <button
             type="button"
             onClick={triggerEnhance}
-            disabled={isEnhancing}
-            title="Place cursor on bullet line or select text to enhance with STAR"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50 transition cursor-pointer"
+            disabled={isEnhancing || working}
+            title="Place the cursor on a bullet or select part of one"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-50 transition cursor-pointer"
           >
-            {isEnhancing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-amber-400" />}
-            Enhance with STAR
+            {isEnhancing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-amber-700" />}
+            Polish bullet
           </button>
-
-          <MotionButton
-            type="button"
-            onClick={onAutoRemediate}
-            disabled={fluffCount === 0}
-            whileHover={!shouldReduceMotion ? { scale: 1.02 } : undefined}
-            whileTap={!shouldReduceMotion ? { scale: 0.98 } : undefined}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition select-none cursor-pointer',
-              remediatedPulse
-                ? 'bg-emerald-400 text-slate-950 ring-2 ring-emerald-300'
-                : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30',
-              fluffCount === 0 && 'opacity-40 cursor-not-allowed pointer-events-none'
-            )}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            ⚡ Auto-Remediate Fluff {fluffCount > 0 ? `(${fluffCount})` : ''}
-          </MotionButton>
 
           {onOpenDiffPreview && (
             <button
               type="button"
               onClick={onOpenDiffPreview}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#283548] bg-[#171F2C] hover:bg-[#1F2937] px-2 py-1 text-xs font-bold text-slate-300 transition cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted hover:bg-accent px-2 py-1 text-xs font-bold text-foreground transition cursor-pointer"
             >
-              <Code className="h-3.5 w-3.5 text-cyan-400" />
+              <Code className="h-3.5 w-3.5 text-primary" />
               Diff
             </button>
           )}
@@ -1032,7 +224,7 @@ const StudioCodeEditor = ({
             type="button"
             onClick={onDirectPdfDownload}
             disabled={isDownloadingPdf}
-            className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 px-2.5 py-1 text-xs font-bold text-slate-950 transition cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-primary hover:hover:px-2.5 py-1 text-xs font-bold text-primary-foreground transition cursor-pointer disabled:opacity-50"
           >
             {isDownloadingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
             PDF
@@ -1041,7 +233,7 @@ const StudioCodeEditor = ({
       </div>
 
       {enhanceFeedback && (
-        <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs font-medium text-amber-300">
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-700">
           {enhanceFeedback}
         </div>
       )}
@@ -1051,7 +243,7 @@ const StudioCodeEditor = ({
         {/* Line Numbers Gutter */}
         <div
           ref={gutterRef}
-          className="w-12 select-none overflow-hidden bg-[#0A0E14] py-4 pr-3 text-right font-mono text-xs text-slate-600 border-r border-[#1F2937]"
+          className="w-12 select-none overflow-hidden bg-muted py-4 pr-3 text-right font-mono text-xs text-muted-foreground border-r border-border"
           aria-hidden="true"
         >
           {Array.from({ length: lineCount }, (_, i) => (
@@ -1066,28 +258,30 @@ const StudioCodeEditor = ({
           ref={textareaRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          readOnly={working}
+          aria-label="Resume text"
           onScroll={handleScroll}
           rows={22}
           placeholder="Paste or edit resume text here..."
-          className="flex-1 resize-none bg-[#080B0F] py-4 px-4 font-mono text-sm leading-6 text-slate-100 outline-none placeholder:text-slate-600 focus:ring-0"
+          className="flex-1 resize-none bg-canvas py-4 px-4 font-mono text-sm leading-6 text-foreground outline-none text-muted-foreground focus:ring-0"
           spellCheck="false"
         />
       </div>
 
       {/* Prompt Bar */}
-      <div className="border-t border-[#1F2937] bg-[#0F141C] p-3 flex gap-2">
+      <div className="border-t border-border bg-card p-3 flex gap-2">
         <input
           value={instruction}
           onChange={(event) => setInstruction(event.target.value)}
           onKeyDown={(event) => event.key === 'Enter' && onPrompt()}
-          placeholder="Try AI Prompt: Emphasize Python microservices or quantify deployment velocity..."
-          className="h-9 min-w-0 flex-1 rounded-xl border border-[#283548] bg-[#171F2C] px-3 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+          placeholder="Example: Put the Python project first"
+          className="h-9 min-w-0 flex-1 rounded-xl border border-border bg-muted px-3 text-xs text-foreground text-muted-foreground outline-none focus:border-primary focus:ring-1 focus:ring-cyan-500"
         />
         <button
           type="button"
           onClick={onPrompt}
-          disabled={!instruction.trim() || working}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          disabled={!instruction.trim() || working || hasDraftEdits}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground hover:brightness-105 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           aria-label="Apply prompt"
         >
           {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
@@ -1099,14 +293,12 @@ const StudioCodeEditor = ({
 
 const LiveDiffPreviewDeck = ({
   originalText,
-  remediatedText,
-  onApply,
+  editedText,
   onClose,
-  fluffCount,
 }) => {
   const diffLines = useMemo(
-    () => computeDiffLines(originalText, remediatedText),
-    [originalText, remediatedText]
+    () => computeDiffLines(originalText, editedText),
+    [originalText, editedText]
   );
 
   const changesCount = useMemo(() => {
@@ -1115,59 +307,50 @@ const LiveDiffPreviewDeck = ({
 
   return (
     <StudioCard variant="default" className="p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F2937] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-xs font-bold text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-bold text-emerald-700">
               <Code className="h-3.5 w-3.5" />
-              Live Diff Inspection Preview
+              Draft changes
             </span>
-            <span className="text-xs font-semibold text-slate-400">
-              {changesCount} diff lines detected
+            <span className="text-xs font-semibold text-muted-foreground">
+              {changesCount} changed lines
             </span>
           </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Compare original draft against STAR-remediated technical wording before applying.
-            {fluffCount > 0 && <span className="ml-2 font-bold text-amber-300">({fluffCount} buzzwords addressed)</span>}
+          <p className="mt-1 text-xs text-muted-foreground">
+            Compare the saved version with your current editor text.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onApply}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-md cursor-pointer transition"
-          >
-            <Check className="h-3.5 w-3.5" />
-            Apply All Remediations
-          </button>
-          <button
-            type="button"
             onClick={onClose}
-            className="rounded-xl border border-[#283548] bg-[#171F2C] hover:bg-[#1F2937] px-3 py-1.5 text-xs font-bold text-slate-300 cursor-pointer"
+            className="rounded-xl border border-border bg-muted hover:bg-accent px-3 py-1.5 text-xs font-bold text-foreground cursor-pointer"
           >
-            Close Diff
+            Back to editor
           </button>
         </div>
       </div>
 
       {/* Diff Table with Line Numbers */}
-      <div className="overflow-x-auto max-h-[500px] rounded-xl border border-[#1F2937] bg-[#080B0F]">
+      <div className="overflow-x-auto max-h-[500px] rounded-xl border border-border bg-canvas">
         <div className="min-w-full divide-y divide-[#1F2937]/50 font-mono text-xs">
           {diffLines.map((line, idx) => (
             <div
               key={idx}
               className={cn(
                 'flex items-stretch leading-6',
-                line.type === 'added' && 'bg-emerald-950/30 text-emerald-200 border-l-2 border-emerald-400',
-                line.type === 'removed' && 'bg-rose-950/30 text-rose-300 border-l-2 border-rose-400 line-through',
-                line.type === 'unchanged' && 'text-slate-300 hover:bg-[#0F141C]/60'
+                line.type === 'added' && 'bg-emerald-50 text-emerald-700 border-l-2 border-emerald-400',
+                line.type === 'removed' && 'bg-rose-50 text-rose-700 border-l-2 border-rose-400 line-through',
+                line.type === 'unchanged' && 'text-foreground hover:bg-card'
               )}
             >
-              <div className="w-12 shrink-0 py-1 pr-3 text-right text-slate-600 select-none border-r border-[#1F2937] bg-[#0A0E14]">
+              <div className="w-12 shrink-0 py-1 pr-3 text-right text-muted-foreground select-none border-r border-border bg-muted">
                 {line.lineNumber}
               </div>
-              <div className="w-6 shrink-0 py-1 text-center font-bold select-none text-slate-500">
+              <div className="w-6 shrink-0 py-1 text-center font-bold select-none text-muted-foreground">
                 {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
               </div>
               <div className="flex-1 min-w-0 py-1 px-3 whitespace-pre-wrap break-words">
@@ -1181,65 +364,44 @@ const LiveDiffPreviewDeck = ({
   );
 };
 
-const RequirementsPanel = ({ version, atsDiagnostic, isScoringLive, xrayData }) => {
-  const ats = atsDiagnostic || version?.ats_diagnostic || {
-    overall_score: version?.ats_score ?? 75,
-    grade: (version?.ats_score ?? 75) >= 80 ? 'A' : (version?.ats_score ?? 75) >= 65 ? 'B' : 'Needs Work',
-    breakdown: {
-      parseability: 20,
-      keyword_match: 25,
-      action_metrics: 18,
-      structure_hygiene: 12,
-    },
-    feedback: [],
-    strengths: ['Standard ATS structure'],
-  };
+const RequirementsPanel = ({ review, isScoringLive }) => {
+  const ats = review?.ats_diagnostic;
+  const alignment = review?.job_alignment;
+
+  if (!ats) {
+    return (
+      <StudioCard variant="default" className="p-5">
+        <h2 className="text-base font-semibold text-foreground">Resume checks</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{isScoringLive ? 'Checking your draft...' : 'Complete an evidence review to see your resume checks.'}</p>
+      </StudioCard>
+    );
+  }
 
   const gradeColors = {
-    A: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-    B: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
-    C: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-    'Needs Work': 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+    A: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    B: 'bg-accent text-primary border-blue-200',
+    C: 'bg-amber-50 text-amber-700 border-amber-200',
+    'Needs Work': 'bg-rose-50 text-rose-700 border-rose-200',
   };
 
   return (
     <StudioCard variant="default" className="p-5">
-      {xrayData && (
-        <div className="mb-4 rounded-xl border border-cyan-500/30 bg-cyan-500/[0.06] p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-              6-Sec Scan Pass Rate
-            </span>
-            <span className="text-base font-black text-cyan-300">
-              {xrayData.screen_probability}%
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-300 leading-snug">
-            {xrayData.screen_probability >= 75
-              ? 'High callback likelihood in 6-second glance.'
-              : xrayData.screen_probability >= 50
-                ? 'Moderate callback probability. Eliminate detected fluff words.'
-                : 'Pass risk. Buzzword density or unquantified claims detected.'}
-          </p>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between border-b border-[#1F2937] pb-4">
+      <div className="flex items-center justify-between border-b border-border pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-white">100-Pt ATS Scorecard</h2>
+            <h2 className="text-sm font-bold text-foreground">Resume checks</h2>
             {isScoringLive && (
-              <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 animate-ping" title="Live scoring..." />
+              <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 " title="Live scoring..." />
             )}
           </div>
-          <p className="text-[11px] text-slate-400">Deterministic 4-pillar parsing rubric</p>
+          <p className="text-[11px] text-muted-foreground">CareerPilot rubric for resume text and job keywords</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xl font-black text-white">
+          <span className="text-xl font-bold text-foreground">
             {ats.overall_score}
-            <span className="text-xs text-slate-500 font-normal">/100</span>
+            <span className="text-xs text-muted-foreground font-normal">/100</span>
           </span>
-          <span className={cn('rounded-md border px-2 py-0.5 text-xs font-bold', gradeColors[ats.grade] || 'bg-slate-800 text-slate-300 border-slate-700')}>
+          <span className={cn('rounded-md border px-2 py-0.5 text-xs font-bold', gradeColors[ats.grade] || 'bg-muted text-foreground border-border')}>
             {ats.grade}
           </span>
         </div>
@@ -1247,52 +409,52 @@ const RequirementsPanel = ({ version, atsDiagnostic, isScoringLive, xrayData }) 
 
       <div className="mt-4 space-y-3">
         <div>
-          <div className="flex justify-between text-xs font-medium text-slate-300">
-            <span>Parseability & Contact</span>
-            <span className="font-bold text-emerald-400">{ats.breakdown?.parseability ?? 0}/25</span>
+          <div className="flex justify-between text-xs font-medium text-foreground">
+            <span>Text structure & contact</span>
+            <span className="font-bold text-emerald-700">{ats.breakdown?.parseability ?? 0}/25</span>
           </div>
-          <div className="mt-1 h-1.5 w-full rounded-full bg-[#1F2937]">
+          <div className="mt-1 h-1.5 w-full rounded-full bg-accent">
             <div
-              className="h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+              className="h-1.5 rounded-full bg-emerald-400 "
               style={{ width: `${Math.min(100, ((ats.breakdown?.parseability ?? 0) / 25) * 100)}%` }}
             />
           </div>
         </div>
 
         <div>
-          <div className="flex justify-between text-xs font-medium text-slate-300">
+          <div className="flex justify-between text-xs font-medium text-foreground">
             <span>Keyword Match</span>
-            <span className="font-bold text-cyan-400">{ats.breakdown?.keyword_match ?? 0}/35</span>
+            <span className="font-bold text-primary">{ats.breakdown?.keyword_match ?? 0}/35</span>
           </div>
-          <div className="mt-1 h-1.5 w-full rounded-full bg-[#1F2937]">
+          <div className="mt-1 h-1.5 w-full rounded-full bg-accent">
             <div
-              className="h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.5)]"
+              className="h-1.5 rounded-full bg-primary "
               style={{ width: `${Math.min(100, ((ats.breakdown?.keyword_match ?? 0) / 35) * 100)}%` }}
             />
           </div>
         </div>
 
         <div>
-          <div className="flex justify-between text-xs font-medium text-slate-300">
-            <span>STAR Action & Metrics</span>
-            <span className="font-bold text-blue-400">{ats.breakdown?.action_metrics ?? 0}/25</span>
+          <div className="flex justify-between text-xs font-medium text-foreground">
+            <span>Action verbs & measurements</span>
+            <span className="font-bold text-blue-700">{ats.breakdown?.action_metrics ?? 0}/25</span>
           </div>
-          <div className="mt-1 h-1.5 w-full rounded-full bg-[#1F2937]">
+          <div className="mt-1 h-1.5 w-full rounded-full bg-accent">
             <div
-              className="h-1.5 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.5)]"
+              className="h-1.5 rounded-full bg-blue-400 "
               style={{ width: `${Math.min(100, ((ats.breakdown?.action_metrics ?? 0) / 25) * 100)}%` }}
             />
           </div>
         </div>
 
         <div>
-          <div className="flex justify-between text-xs font-medium text-slate-300">
+          <div className="flex justify-between text-xs font-medium text-foreground">
             <span>Structural Completeness</span>
-            <span className="font-bold text-teal-400">{ats.breakdown?.structure_hygiene ?? 0}/15</span>
+            <span className="font-bold text-teal-700">{ats.breakdown?.structure_hygiene ?? 0}/15</span>
           </div>
-          <div className="mt-1 h-1.5 w-full rounded-full bg-[#1F2937]">
+          <div className="mt-1 h-1.5 w-full rounded-full bg-accent">
             <div
-              className="h-1.5 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.5)]"
+              className="h-1.5 rounded-full bg-teal-400 "
               style={{ width: `${Math.min(100, ((ats.breakdown?.structure_hygiene ?? 0) / 15) * 100)}%` }}
             />
           </div>
@@ -1300,12 +462,12 @@ const RequirementsPanel = ({ version, atsDiagnostic, isScoringLive, xrayData }) 
       </div>
 
       {ats.feedback && ats.feedback.length > 0 && (
-        <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">Actionable ATS Fixes</p>
-          <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-500/[0.06] p-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700">Suggested checks</p>
+          <ul className="mt-2 space-y-1.5 text-xs text-foreground">
             {ats.feedback.map((item, idx) => (
               <li key={idx} className="flex items-start gap-1.5">
-                <span className="text-amber-400 mt-0.5">•</span>
+                <span className="text-amber-700 mt-0.5">•</span>
                 <span>{item}</span>
               </li>
             ))}
@@ -1313,40 +475,33 @@ const RequirementsPanel = ({ version, atsDiagnostic, isScoringLive, xrayData }) 
         </div>
       )}
 
-      <div className="mt-5 border-t border-[#1F2937] pt-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">Job Keywords & Evidence</h3>
-        <div className="mt-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">Supported Skills</p>
-          <div className="mt-2 space-y-2">
-            {(version?.matched_skills || []).map((skill) => (
-              <div key={skill} className="rounded-lg border border-emerald-500/30 bg-emerald-500/[0.05] p-2.5">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
-                  <Check className="h-3.5 w-3.5 text-emerald-400" /> {skill}
-                </p>
-                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-400">
-                  {(version?.evidence_map?.[skill] || [])?.[0] || 'Found in resume text'}
-                </p>
-              </div>
-            ))}
-            {(version?.matched_skills?.length || 0) === 0 && (
-              <p className="text-xs text-slate-500">No structured skill evidence matched this JD.</p>
+      <div className="mt-5 border-t border-border pt-4">
+        <h3 className="text-sm font-semibold text-foreground">Job keywords</h3>
+        {alignment.has_target ? (
+          <div className="mt-3 space-y-4">
+            {alignment.matched_skills.length > 0 && (
+              <ul className="space-y-2">
+                {alignment.matched_skills.map(({ skill, excerpts }) => (
+                  <li key={skill} className="rounded-lg border border-border p-3 text-sm">
+                    <p className="font-semibold text-emerald-700">{skill}</p>
+                    {excerpts.length > 0 && <blockquote className="mt-1 break-words text-muted-foreground">{excerpts[0]}</blockquote>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {alignment.required_gaps.length > 0 && (
+              <p className="text-sm text-amber-700">Required keywords to review: {alignment.required_gaps.join(', ')}</p>
+            )}
+            {alignment.other_gaps.length > 0 && (
+              <p className="text-sm text-muted-foreground">Other job keywords to review: {alignment.other_gaps.join(', ')}</p>
+            )}
+            {!alignment.matched_skills.length && !alignment.required_gaps.length && !alignment.other_gaps.length && (
+              <p className="text-sm text-muted-foreground">Review the job description directly. Its text yielded no recognized skill keywords.</p>
             )}
           </div>
-        </div>
-
-        <div className="mt-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-amber-400">Missing Gaps</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {(version?.missing_skills || []).map((skill) => (
-              <span key={skill} className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] px-2 py-0.5 text-xs font-bold text-amber-300">
-                {skill}
-              </span>
-            ))}
-            {(version?.missing_skills?.length || 0) === 0 && (
-              <p className="text-xs text-slate-500">No vocabulary gaps found.</p>
-            )}
-          </div>
-        </div>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">Select a job or paste its description to compare keywords.</p>
+        )}
       </div>
     </StudioCard>
   );
@@ -1366,27 +521,27 @@ const SuggestionsPanel = ({
   onDisconnect,
 }) => (
   <StudioCard variant="default" className="p-5">
-    <h2 className="text-sm font-bold text-white">Evidence suggestions</h2>
-    <div className="mt-4 rounded-xl border border-[#1F2937] bg-[#0A0E14] p-4">
+    <h2 className="text-sm font-bold text-foreground">Evidence suggestions</h2>
+    <div className="mt-4 rounded-xl border border-border bg-muted p-4">
       <div className="flex items-center gap-2">
-        <Github className="h-4 w-4 text-slate-400" />
-        <p className="text-xs font-bold text-slate-200">GitHub evidence</p>
+        <Github className="h-4 w-4 text-muted-foreground" />
+        <p className="text-xs font-bold text-foreground">GitHub evidence</p>
       </div>
 
       {!githubStatus.configured ? (
-        <p className="mt-2 text-xs leading-relaxed text-slate-400">
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
           GitHub MCP is not configured on this deployment. The app needs a read-only GitHub App before students can connect.
         </p>
       ) : !githubStatus.connected ? (
         <>
-          <p className="mt-2 text-xs leading-relaxed text-slate-400">
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
             Connect the official GitHub MCP and approve only the repositories CareerPilot may inspect.
           </p>
           <button
             type="button"
             onClick={onConnect}
             disabled={githubWorking}
-            className="mt-3 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition cursor-pointer disabled:opacity-40"
+            className="mt-3 rounded-lg bg-primary hover:hover:px-3 py-1.5 text-xs font-bold text-primary-foreground transition cursor-pointer disabled:opacity-40"
           >
             {githubWorking ? 'Opening GitHub...' : 'Connect GitHub'}
           </button>
@@ -1394,11 +549,11 @@ const SuggestionsPanel = ({
       ) : (
         <>
           <div className="mt-2 flex items-center justify-between gap-2">
-            <p className="text-xs text-emerald-400">Connected as {githubStatus.account_login}</p>
+            <p className="text-xs text-emerald-700">Connected as {githubStatus.account_login}</p>
             <button
               type="button"
               onClick={onDisconnect}
-              className="text-[11px] font-bold text-rose-400 hover:underline cursor-pointer"
+              className="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer"
             >
               Disconnect
             </button>
@@ -1407,7 +562,7 @@ const SuggestionsPanel = ({
             {repositories.map((repository) => (
               <label
                 key={repository.full_name}
-                className="flex cursor-pointer items-start gap-2 rounded-lg p-2 hover:bg-[#171F2C] transition"
+                className="flex cursor-pointer items-start gap-2 rounded-lg p-2 hover:bg-muted transition"
               >
                 <input
                   type="checkbox"
@@ -1416,8 +571,8 @@ const SuggestionsPanel = ({
                   className="mt-0.5 accent-cyan-500"
                 />
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-bold text-slate-200">{repository.full_name}</span>
-                  <span className="block truncate text-[11px] text-slate-400">
+                  <span className="block truncate text-xs font-bold text-foreground">{repository.full_name}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">
                     {repository.private ? 'Private, approved' : 'Public'}
                   </span>
                 </span>
@@ -1428,7 +583,7 @@ const SuggestionsPanel = ({
             type="button"
             onClick={onSearchEvidence}
             disabled={selectedRepositories.length === 0 || githubWorking}
-            className="mt-3 inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition cursor-pointer disabled:opacity-40"
+            className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary hover:hover:px-3 py-1.5 text-xs font-bold text-primary-foreground transition cursor-pointer disabled:opacity-40"
           >
             {githubWorking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Check selected projects
@@ -1452,16 +607,16 @@ const SuggestionsPanel = ({
 
     <div className="mt-4 space-y-3">
       {version?.project_suggestions?.map((suggestion) => (
-        <article key={suggestion.title} className="rounded-xl border border-amber-500/30 bg-amber-500/[0.05] p-4">
-          <p className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+        <article key={suggestion.title} className="rounded-xl border border-amber-200 bg-amber-500/[0.05] p-4">
+          <p className="flex items-center gap-1.5 text-xs font-bold text-amber-700">
             <TriangleAlert className="h-3.5 w-3.5" /> Future project · not resume evidence
           </p>
-          <h3 className="mt-2 text-sm font-bold text-white">{suggestion.title}</h3>
-          <p className="mt-1 text-xs leading-relaxed text-slate-300">{suggestion.description}</p>
+          <h3 className="mt-2 text-sm font-bold text-foreground">{suggestion.title}</h3>
+          <p className="mt-1 text-xs leading-relaxed text-foreground">{suggestion.description}</p>
         </article>
       ))}
       {(version?.project_suggestions?.length || 0) === 0 && (
-        <p className="text-xs leading-relaxed text-slate-500">No future project suggestion is needed for the detected skills.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">No future project suggestion is needed for the detected skills.</p>
       )}
     </div>
   </StudioCard>
@@ -1481,36 +636,36 @@ const GitHubProjectCard = ({ project, disabled, onApprove }) => {
   };
 
   return (
-    <article className="rounded-xl border border-[#1F2937] bg-[#0A0E14] p-4">
+    <article className="rounded-xl border border-border bg-muted p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-bold text-cyan-400">Existing GitHub project</p>
+          <p className="text-xs font-bold text-primary">Existing GitHub project</p>
           <a
             href={project.url}
             target="_blank"
             rel="noreferrer"
-            className="mt-1 block text-sm font-bold text-white hover:underline"
+            className="mt-1 block text-sm font-bold text-foreground hover:underline"
           >
             {project.name}
           </a>
         </div>
-        <span className="rounded-full bg-[#171F2C] border border-[#283548] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+        <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-foreground">
           {approved ? 'Draft created' : 'Needs confirmation'}
         </span>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-slate-300">{project.reason}</p>
+      <p className="mt-2 text-xs leading-relaxed text-foreground">{project.reason}</p>
 
       {!approved && (
-        <div className="mt-4 space-y-3 border-t border-[#1F2937] pt-4">
+        <div className="mt-4 space-y-3 border-t border-border pt-4">
           <fieldset>
-            <legend className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <legend className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               Skills this repository supports
             </legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {project.matching_skills.map((skill) => (
                 <label
                   key={skill}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#283548] bg-[#171F2C] px-2.5 py-1 text-[11px] font-bold text-slate-300"
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-[11px] font-bold text-foreground"
                 >
                   <input
                     type="checkbox"
@@ -1524,39 +679,39 @@ const GitHubProjectCard = ({ project, disabled, onApprove }) => {
             </div>
           </fieldset>
 
-          <label className="block text-[11px] font-bold text-slate-400">
+          <label className="block text-[11px] font-bold text-muted-foreground">
             What did you personally contribute?
             <textarea
               value={draft.contribution}
               onChange={(event) => setDraft((current) => ({ ...current, contribution: event.target.value }))}
               rows={2}
               placeholder="Example: I designed the API routes and wrote the integration tests."
-              className="mt-1.5 w-full rounded-lg border border-[#283548] bg-[#171F2C] px-3 py-2 text-xs text-slate-100 outline-none focus:border-cyan-500"
+              className="mt-1.5 w-full rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
             />
           </label>
 
-          <label className="block text-[11px] font-bold text-slate-400">
+          <label className="block text-[11px] font-bold text-muted-foreground">
             Resume wording you want to propose
             <textarea
               value={draft.wording}
               onChange={(event) => setDraft((current) => ({ ...current, wording: event.target.value }))}
               rows={2}
               placeholder={`Example: Built the authentication flow for ${project.name} using ${project.matching_skills.join(' and ')}.`}
-              className="mt-1.5 w-full rounded-lg border border-[#283548] bg-[#171F2C] px-3 py-2 text-xs text-slate-100 outline-none focus:border-cyan-500"
+              className="mt-1.5 w-full rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
             />
           </label>
 
-          <label className="block text-[11px] font-bold text-slate-400">
+          <label className="block text-[11px] font-bold text-muted-foreground">
             Outcome or result (optional)
             <input
               value={draft.outcome}
               onChange={(event) => setDraft((current) => ({ ...current, outcome: event.target.value }))}
               placeholder="Only add a result you can explain in an interview."
-              className="mt-1.5 w-full rounded-lg border border-[#283548] bg-[#171F2C] px-3 py-2 text-xs text-slate-100 outline-none focus:border-cyan-500"
+              className="mt-1.5 w-full rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
             />
           </label>
 
-          <label className="flex items-start gap-2 rounded-lg bg-[#171F2C] border border-[#283548] p-3 text-[11px] leading-relaxed text-slate-300">
+          <label className="flex items-start gap-2 rounded-lg bg-muted border border-border p-3 text-[11px] leading-relaxed text-foreground">
             <input
               type="checkbox"
               checked={draft.confirmed}
@@ -1570,7 +725,7 @@ const GitHubProjectCard = ({ project, disabled, onApprove }) => {
             type="button"
             onClick={() => onApprove(project, draft)}
             disabled={disabled || !draft.confirmed || draft.selectedSkills.length === 0 || !draft.contribution.trim() || !draft.wording.trim()}
-            className="rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 px-3 py-2 text-xs font-bold text-slate-950 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="rounded-lg bg-primary hover:hover:px-3 py-2 text-xs font-bold text-primary-foreground transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Create reviewable resume suggestion
           </button>
@@ -1578,7 +733,7 @@ const GitHubProjectCard = ({ project, disabled, onApprove }) => {
       )}
 
       {approved && (
-        <p className="mt-3 text-xs leading-relaxed text-slate-400">
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
           A new draft is open in Resume Studio. Review and accept or reject its line before downloading.
         </p>
       )}
@@ -1586,18 +741,18 @@ const GitHubProjectCard = ({ project, disabled, onApprove }) => {
   );
 };
 
-const ChangeReview = ({ version, decisions, working, onDecision, onApprove }) => {
+const ChangeReview = ({ version, decisions, working, hasDraftEdits, onDecision, onApprove }) => {
   const changes = version.changes || [];
   const progress = reviewProgress(changes, decisions);
 
   if (version.approval_status === 'approved') {
     return (
-      <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] px-5 py-4">
-        <p className="flex items-center gap-2 text-sm font-bold text-emerald-300">
-          <Check className="h-4 w-4 text-emerald-400" /> Approved version locked
+      <section className="rounded-2xl border border-emerald-200 bg-emerald-500/[0.08] px-5 py-4">
+        <p className="flex items-center gap-2 text-sm font-bold text-emerald-700">
+          <Check className="h-4 w-4 text-emerald-700" /> Approved version locked
         </p>
-        <p className="mt-1 text-xs leading-relaxed text-slate-300">
-          The reviewed content is locked as a new verified version and is ready for export.
+        <p className="mt-1 text-xs leading-relaxed text-foreground">
+          The reviewed content is saved as an approved version and is ready for export.
         </p>
       </section>
     );
@@ -1607,17 +762,17 @@ const ChangeReview = ({ version, decisions, working, onDecision, onApprove }) =>
     <StudioCard variant="default" className="p-5 sm:p-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-cyan-400">Change review</p>
-          <h2 className="mt-1 text-lg font-bold text-white">Decide what reaches the approved resume</h2>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="text-xs font-bold uppercase tracking-wider text-primary">Change review</p>
+          <h2 className="mt-1 text-lg font-bold text-foreground">Decide what reaches the approved resume</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
             {progress.reviewed} of {progress.total} changes reviewed. Rejected changes keep the previous wording.
           </p>
         </div>
         <button
           type="button"
           onClick={onApprove}
-          disabled={!progress.complete || working}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-950 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          disabled={!progress.complete || working || hasDraftEdits}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:hover:px-4 py-2.5 text-xs sm:text-sm font-bold text-primary-foreground transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
           Create approved version
@@ -1625,14 +780,14 @@ const ChangeReview = ({ version, decisions, working, onDecision, onApprove }) =>
       </div>
 
       {changes.length === 0 ? (
-        <p className="mt-5 border-t border-[#1F2937] pt-5 text-sm text-slate-400">
+        <p className="mt-5 border-t border-border pt-5 text-sm text-muted-foreground">
           No wording changed. Approve this analysis to unlock an export linked to the JD.
         </p>
       ) : (
-        <ol className="mt-6 divide-y divide-[#1F2937] border-y border-[#1F2937]">
+        <ol className="mt-6 divide-y divide-[#1F2937] border-y border-border">
           {changes.map((change, index) => (
             <li key={change.id} className="grid gap-4 py-5 lg:grid-cols-[3rem_1fr_auto] lg:items-start">
-              <span className="text-xs font-black text-slate-500">{String(index + 1).padStart(2, '0')}</span>
+              <span className="text-xs font-bold text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
               <div className="space-y-3">
                 {change.before_lines.length > 0 && <DiffBlock label="Before" lines={change.before_lines} tone="removed" />}
                 {change.after_lines.length > 0 && <DiffBlock label="Proposed" lines={change.after_lines} tone="added" />}
@@ -1644,8 +799,8 @@ const ChangeReview = ({ version, decisions, working, onDecision, onApprove }) =>
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition cursor-pointer',
                     decisions[change.id] === 'accepted'
-                      ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
-                      : 'border-[#283548] bg-[#171F2C] text-slate-300 hover:bg-[#1F2937]'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-border bg-muted text-foreground hover:bg-accent'
                   )}
                 >
                   <Check className="h-3.5 w-3.5" /> Accept
@@ -1656,8 +811,8 @@ const ChangeReview = ({ version, decisions, working, onDecision, onApprove }) =>
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition cursor-pointer',
                     decisions[change.id] === 'rejected'
-                      ? 'border-rose-500/50 bg-rose-500/20 text-rose-300'
-                      : 'border-[#283548] bg-[#171F2C] text-slate-300 hover:bg-[#1F2937]'
+                      ? 'border-rose-200 bg-rose-50 text-rose-700'
+                      : 'border-border bg-muted text-foreground hover:bg-accent'
                   )}
                 >
                   <X className="h-3.5 w-3.5" /> Keep before
@@ -1673,13 +828,13 @@ const ChangeReview = ({ version, decisions, working, onDecision, onApprove }) =>
 
 const DiffBlock = ({ label, lines, tone }) => (
   <div>
-    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
     <div
       className={cn(
         'mt-1 border-l-2 px-3 py-2 text-xs leading-relaxed font-mono rounded-r-lg',
         tone === 'added'
-          ? 'border-emerald-400 bg-emerald-950/30 text-emerald-200'
-          : 'border-rose-400 bg-rose-950/30 text-rose-300 line-through'
+          ? 'border-emerald-400 bg-emerald-50 text-emerald-700'
+          : 'border-rose-400 bg-rose-50 text-rose-700 line-through'
       )}
     >
       {lines.map((line, index) => (
@@ -1710,19 +865,19 @@ const ResumeStudio = () => {
   const [githubProjects, setGithubProjects] = useState([]);
   const [githubWorking, setGithubWorking] = useState(false);
   const [editorContent, setEditorContent] = useState('');
-  const [liveAtsDiagnostic, setLiveAtsDiagnostic] = useState(null);
-  const [isScoringLive, setIsScoringLive] = useState(false);
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [enhanceFeedback, setEnhanceFeedback] = useState('');
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
-  // Deck view modes: 'split' | 'candidate' | 'xray' | 'diff'
   const [deckView, setDeckView] = useState('split');
-  const [xrayData, setXrayData] = useState(null);
-  const [isXRayLoading, setIsXRayLoading] = useState(false);
-  const [remediatedPulse, setRemediatedPulse] = useState(false);
-  const [remediatedToast, setRemediateToast] = useState('');
-  const [originalDraftForDiff, setOriginalDraftForDiff] = useState('');
+  const [reviewState, setReviewState] = useState(null);
+  const [reviewAttempt, setReviewAttempt] = useState(0);
+
+  const hasDraftEdits = !!activeVersion && activeVersion.content !== editorContent;
+  const effectiveJobDesc = activeVersion?.job_description || '';
+  const reviewKey = JSON.stringify([editorContent, effectiveJobDesc, reviewAttempt]);
+  const currentReview = reviewState?.key === reviewKey ? reviewState : null;
+  const isScoringLive = Boolean(editorContent.trim()) && !currentReview;
 
   const shouldReduceMotion = useReducedMotion();
 
@@ -1776,48 +931,35 @@ const ResumeStudio = () => {
   }, [activeVersion?.id, activeVersion?.changes]);
 
   useEffect(() => {
-    if (activeVersion?.content) {
-      setEditorContent(activeVersion.content);
-      setOriginalDraftForDiff(activeVersion.content);
-      if (activeVersion.ats_diagnostic) {
-        setLiveAtsDiagnostic(activeVersion.ats_diagnostic);
-      }
-    }
-  }, [activeVersion?.id, activeVersion?.content, activeVersion?.ats_diagnostic]);
+    setEditorContent(activeVersion?.content || '');
+  }, [activeVersion?.id, activeVersion?.content]);
 
   useEffect(() => {
-    if (!editorContent || !editorContent.trim()) return;
+    if (!editorContent.trim()) return;
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        setIsScoringLive(true);
-        setIsXRayLoading(true);
-        const effectiveJobDesc = jobId
-          ? (jobs.find((job) => job.id === jobId)?.description || jobDescription || activeVersion?.job_description || '')
-          : (jobDescription || activeVersion?.job_description || '');
-
-        const [diagnostic, xray] = await Promise.all([
-          scoreResumeLive({
-            resume_text: editorContent,
-            job_description: effectiveJobDesc,
-          }),
-          getRecruiterXRay({
-            resume_text: editorContent,
-            job_description: effectiveJobDesc,
-          }),
-        ]);
-        setLiveAtsDiagnostic(diagnostic);
-        setXrayData(xray);
+        const data = await reviewResumeEvidence({
+          resume_text: editorContent,
+          job_description: effectiveJobDesc,
+        }, controller.signal);
+        if (!controller.signal.aborted) setReviewState({ key: reviewKey, data });
       } catch {
-        // Keep previous diagnostic on transient error
-      } finally {
-        setIsScoringLive(false);
-        setIsXRayLoading(false);
+        if (!controller.signal.aborted) {
+          const error = editorContent.length > 50_000 || effectiveJobDesc.length > 50_000
+            ? 'Keep the resume and job description within 50,000 characters each.'
+            : 'CareerPilot could not review this draft.';
+          setReviewState({ key: reviewKey, error });
+        }
       }
-    }, 250);
+    }, 400);
 
-    return () => clearTimeout(timer);
-  }, [editorContent, jobDescription, jobId, jobs, activeVersion?.job_description]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [editorContent, effectiveJobDesc, reviewKey]);
 
   const runAnalysis = async () => {
     if (!resumeId || (!jobId && !jobDescription.trim())) return;
@@ -1828,14 +970,10 @@ const ResumeStudio = () => {
       const version = await analyzeResumeForJob({
         resume_id: resumeId,
         job_id: jobId || null,
-        job_description: jobDescription.trim() || null,
+        job_description: jobId ? null : (jobDescription.trim() || null),
       });
       setActiveVersion(version);
       setEditorContent(version.content);
-      setOriginalDraftForDiff(version.content);
-      if (version.ats_diagnostic) {
-        setLiveAtsDiagnostic(version.ats_diagnostic);
-      }
       setVersions((current) => [version, ...current]);
     } catch (analysisError) {
       setError(analysisError.response?.data?.detail || 'The resume could not be analyzed.');
@@ -1844,8 +982,27 @@ const ResumeStudio = () => {
     }
   };
 
+  const persistDraft = async () => {
+    if (!hasDraftEdits || !editorContent.trim() || working) return;
+    setWorking(true);
+    setError('');
+
+    try {
+      const version = await saveResumeDraft(activeVersion.id, editorContent);
+      setActiveVersion(version);
+      setEditorContent(version.content);
+      setVersions((current) => [version, ...current.filter(({ id }) => id !== version.id)]);
+    } catch {
+      setError(editorContent.length > 50_000
+        ? 'Keep the resume within 50,000 characters before saving.'
+        : 'CareerPilot could not save your draft. Your edits are still here.');
+    } finally {
+      setWorking(false);
+    }
+  };
+
   const applyPrompt = async () => {
-    if (!activeVersion || !instruction.trim()) return;
+    if (!activeVersion || hasDraftEdits || !instruction.trim()) return;
     setWorking(true);
     setError('');
 
@@ -1853,9 +1010,6 @@ const ResumeStudio = () => {
       const version = await promptResumeVersion(activeVersion.id, instruction.trim());
       setActiveVersion(version);
       setEditorContent(version.content);
-      if (version.ats_diagnostic) {
-        setLiveAtsDiagnostic(version.ats_diagnostic);
-      }
       setVersions((current) => [version, ...current]);
       setInstruction('');
     } catch (promptError) {
@@ -1882,7 +1036,7 @@ const ResumeStudio = () => {
   };
 
   const handleDirectPdfDownload = async () => {
-    const textToExport = editorContent || activeVersion?.content || '';
+    const textToExport = editorContent;
     if (!textToExport.trim()) return;
 
     setIsDownloadingPdf(true);
@@ -1902,7 +1056,7 @@ const ResumeStudio = () => {
       link.click();
       URL.revokeObjectURL(url);
     } catch (downloadError) {
-      setError(downloadError.response?.data?.detail || 'The Harvard ATS PDF could not be generated.');
+      setError(downloadError.response?.data?.detail || 'The draft PDF could not be generated.');
     } finally {
       setIsDownloadingPdf(false);
     }
@@ -1948,37 +1102,16 @@ const ResumeStudio = () => {
         const replacement = prefix ? `${prefix}${cleanEnhanced}` : result.enhanced_bullet;
 
         const updated = text.substring(0, replaceStart) + replacement + text.substring(replaceEnd);
-        setEditorContent(updated);
-        setEnhanceFeedback(`Enhanced with STAR: "${result.action_verb}" action verb applied.`);
+        setEditorContent((current) => current === text ? updated : current);
+        setEnhanceFeedback(result.framework_breakdown?.result || "Review the suggested wording in the draft.");
         setTimeout(() => setEnhanceFeedback(''), 4000);
       }
     } catch (err) {
-      setEnhanceFeedback(err.response?.data?.detail || 'Could not enhance bullet with STAR.');
+      setEnhanceFeedback(err.response?.data?.detail || 'CareerPilot could not polish this bullet.');
       setTimeout(() => setEnhanceFeedback(''), 4000);
     } finally {
       setIsEnhancing(false);
     }
-  };
-
-  const handleAutoRemediateFluff = () => {
-    const fluffCount = xrayData?.fluff_words_detected?.length || 0;
-    if (!fluffCount && !xrayData?.remediated_text_preview) return;
-
-    setOriginalDraftForDiff(editorContent);
-    const newText = autoRemediateFluffText(editorContent, xrayData);
-    setEditorContent(newText);
-    setRemediatedPulse(true);
-    setRemediateToast(
-      `⚡ Auto-remediated ${fluffCount || 'detected'} buzzwords with active STAR alternatives! Live score recalculating...`
-    );
-
-    setTimeout(() => {
-      setRemediatedPulse(false);
-    }, 2200);
-
-    setTimeout(() => {
-      setRemediateToast('');
-    }, 5000);
   };
 
   const decideChange = (changeId, status) => {
@@ -1986,7 +1119,7 @@ const ResumeStudio = () => {
   };
 
   const approveVersion = async () => {
-    if (!activeVersion || activeVersion.approval_status !== 'draft') return;
+    if (!activeVersion || hasDraftEdits || activeVersion.approval_status !== 'draft') return;
     const progress = reviewProgress(activeVersion.changes || [], changeDecisions);
     if (!progress.complete) {
       setError('Accept or reject every proposed change before creating the approved version.');
@@ -2081,16 +1214,16 @@ const ResumeStudio = () => {
   };
 
   const deckViews = [
-    { id: 'split', label: '⚡ Split Inspection Deck', icon: Split },
-    { id: 'candidate', label: '📝 Candidate Editor', icon: FileText },
-    { id: 'xray', label: '🔍 Recruiter 6-Sec X-Ray', icon: Eye },
-    { id: 'diff', label: '📊 Live Diff Preview', icon: Code },
+    { id: 'split', label: 'Workspace', icon: Split },
+    { id: 'candidate', label: 'Editor', icon: FileText },
+    { id: 'evidence', label: 'Evidence', icon: Eye },
+    { id: 'diff', label: 'Changes', icon: Code },
   ];
 
   if (loading) {
     return (
       <div className="grid min-h-[55vh] place-items-center">
-        <Loader2 className="h-8 w-8 animate-spin text-cyan-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
   }
@@ -2100,19 +1233,9 @@ const ResumeStudio = () => {
       {/* Studio Header */}
       <header className="flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
         <div>
-          <div className="flex items-center gap-2">
-            <StudioBadge variant="cyan" pulse size="sm">
-              Hero 1 Studio
-            </StudioBadge>
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Recruiter 6-Second X-Ray & Live Studio Tailoring
-            </span>
-          </div>
-          <h1 className="mt-2 text-3xl font-black tracking-tight text-white sm:text-4xl">
-            Resume Studio & X-Ray Deck
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
-            Simulate recruiter eye-tracking gaze trajectories, auto-remediate fluff buzzwords with STAR alternatives, and inspect live ATS rubric diagnostics.
+          <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">Resume Studio</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-foreground">
+            Tailor a resume for the role, review the evidence, and save the version you want to use.
           </p>
         </div>
 
@@ -2131,7 +1254,7 @@ const ResumeStudio = () => {
                   Generating PDF...
                 </>
               ) : (
-                'Download Harvard ATS PDF'
+                'Download draft PDF'
               )}
             </StudioButton>
           )}
@@ -2158,40 +1281,16 @@ const ResumeStudio = () => {
             initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
             animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
-            className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-300 flex items-center justify-between"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 flex items-center justify-between"
           >
             <div className="flex items-center gap-2">
-              <TriangleAlert className="h-4 w-4 text-rose-400 shrink-0" />
+              <TriangleAlert className="h-4 w-4 text-rose-700 shrink-0" />
               <span>{error}</span>
             </div>
             <button
               type="button"
               onClick={() => setError('')}
-              className="text-rose-400 hover:text-rose-200 cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </MotionDiv>
-        )}
-      </AnimatePresence>
-
-      {/* Remediated Toast */}
-      <AnimatePresence>
-        {remediatedToast && (
-          <MotionDiv
-            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
-            animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
-            className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs sm:text-sm font-bold text-emerald-300 shadow-[0_0_25px_rgba(16,185,129,0.3)]"
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>{remediatedToast}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setRemediateToast('')}
-              className="text-emerald-400 hover:text-emerald-200 cursor-pointer"
+              className="text-rose-700 hover:text-rose-700 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -2203,11 +1302,11 @@ const ResumeStudio = () => {
       <StudioCard variant="default" className="p-5">
         <div className="grid gap-4 lg:grid-cols-3">
           <label className="space-y-1.5">
-            <span className="text-xs font-bold text-slate-300">Target resume draft</span>
+            <span className="text-xs font-bold text-foreground">Target resume draft</span>
             <select
               value={resumeId}
               onChange={(event) => setResumeId(event.target.value)}
-              className="h-10 w-full rounded-xl border border-[#283548] bg-[#171F2C] px-3 text-xs sm:text-sm text-slate-100 outline-none focus:border-cyan-500"
+              className="h-10 w-full rounded-xl border border-border bg-muted px-3 text-xs sm:text-sm text-foreground outline-none focus:border-primary"
             >
               <option value="">Choose a resume</option>
               {resumes.map((resume, index) => (
@@ -2219,11 +1318,11 @@ const ResumeStudio = () => {
           </label>
 
           <label className="space-y-1.5 lg:col-span-2">
-            <span className="text-xs font-bold text-slate-300">Saved job posting (optional)</span>
+            <span className="text-xs font-bold text-foreground">Saved job posting (optional)</span>
             <select
               value={jobId}
               onChange={(event) => setJobId(event.target.value)}
-              className="h-10 w-full rounded-xl border border-[#283548] bg-[#171F2C] px-3 text-xs sm:text-sm text-slate-100 outline-none focus:border-cyan-500"
+              className="h-10 w-full rounded-xl border border-border bg-muted px-3 text-xs sm:text-sm text-foreground outline-none focus:border-primary"
             >
               <option value="">Paste a job description below</option>
               {jobs.map((job) => (
@@ -2236,14 +1335,14 @@ const ResumeStudio = () => {
         </div>
 
         <label className="mt-4 block space-y-1.5">
-          <span className="text-xs font-bold text-slate-300">Job description</span>
+          <span className="text-xs font-bold text-foreground">Job description</span>
           <textarea
             value={jobDescription}
             onChange={(event) => setJobDescription(event.target.value)}
             disabled={Boolean(jobId)}
             rows={5}
             placeholder={jobId ? 'CareerPilot will use the saved job description.' : 'Paste the complete JD here...'}
-            className="w-full rounded-xl border border-[#283548] bg-[#171F2C] p-3 text-xs sm:text-sm text-slate-100 outline-none focus:border-cyan-500 disabled:opacity-60"
+            className="w-full rounded-xl border border-border bg-muted p-3 text-xs sm:text-sm text-foreground outline-none focus:border-primary disabled:opacity-60"
           />
         </label>
 
@@ -2252,38 +1351,37 @@ const ResumeStudio = () => {
             variant="primary"
             size="md"
             onClick={runAnalysis}
-            disabled={!resumeId || (!jobId && !jobDescription.trim()) || working}
-            loading={working}
+            disabled={!resumeId || (!jobId && !jobDescription.trim()) || working || hasDraftEdits}
             icon={Sparkles}
           >
-            {working ? 'Analyzing & Building Version...' : 'Analyze & Build Version'}
+            Analyze resume
           </StudioButton>
 
           {activeVersion && (
-            <span className="text-xs text-slate-400">
-              Active version: <span className="font-bold text-cyan-300">v{versions.findIndex((v) => v.id === activeVersion.id) >= 0 ? versions.length - versions.findIndex((v) => v.id === activeVersion.id) : 1}</span>
+            <span className="text-xs text-muted-foreground">
+              Active version: <span className="font-bold text-primary">v{versions.findIndex((v) => v.id === activeVersion.id) >= 0 ? versions.length - versions.findIndex((v) => v.id === activeVersion.id) : 1}</span>
             </span>
           )}
         </div>
       </StudioCard>
 
       {!activeVersion ? (
-        <div className="rounded-2xl border border-dashed border-[#1F2937] bg-[#0F141C] px-6 py-16 text-center">
-          <Sparkles className="mx-auto h-10 w-10 text-slate-600" />
-          <h2 className="mt-4 text-base font-bold text-white">Your tailored studio inspection deck will appear here</h2>
-          <p className="mx-auto mt-2 max-w-md text-xs sm:text-sm leading-relaxed text-slate-400">
-            Choose your base resume and add a target JD. The original uploaded resume is preserved without modification.
+        <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
+          <Sparkles className="mx-auto h-10 w-10 text-muted-foreground" />
+          <h2 className="mt-4 text-base font-bold text-foreground">Start a resume review</h2>
+          <p className="mx-auto mt-2 max-w-md text-xs sm:text-sm leading-relaxed text-muted-foreground">
+            Choose a resume and select a saved job or paste its description.
           </p>
         </div>
       ) : (
         <div className="space-y-6">
           {/* Deck View Mode Navigation */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1F2937] bg-[#0F141C] p-3 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 sm:px-5">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Deck View:</span>
               <div
-                role="tablist"
-                className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#080B0F] p-1 border border-[#1F2937]"
+                role="group"
+                aria-label="Resume workspace view"
+                className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-canvas p-1 border border-border"
               >
                 {deckViews.map((view) => {
                   const isActive = deckView === view.id;
@@ -2292,18 +1390,17 @@ const ResumeStudio = () => {
                     <button
                       key={view.id}
                       type="button"
-                      role="tab"
-                      aria-selected={isActive}
+                      aria-pressed={isActive}
                       onClick={() => setDeckView(view.id)}
                       className={cn(
                         'relative px-3 py-1.5 rounded-lg text-xs font-bold transition outline-none cursor-pointer flex items-center gap-1.5',
-                        isActive ? 'text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+                        isActive ? 'text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'
                       )}
                     >
                       {isActive && (
                         <MotionDiv
                           layoutId="deck-view-pill"
-                          className="absolute inset-0 rounded-lg bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-500/40 shadow-xs"
+                          className="absolute inset-0 rounded-lg bg-accent border border-blue-200 shadow-xs"
                           transition={
                             shouldReduceMotion
                               ? { duration: 0 }
@@ -2321,121 +1418,63 @@ const ResumeStudio = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {isScoringLive || isXRayLoading ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 px-3 py-1 text-xs font-bold text-cyan-300">
-                  <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
-                  Analyzing X-Ray...
-                </span>
-              ) : xrayData?.screen_probability !== undefined ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 px-3 py-1 text-xs font-bold text-cyan-300">
-                  <span className="h-2 w-2 rounded-full bg-cyan-400" />
-                  Callback Chance: {xrayData.screen_probability}%
-                </span>
-              ) : null}
-            </div>
           </div>
 
-          {/* Persona Verdict Banner */}
-          <HiringManagerVerdictBanner xrayData={xrayData} />
-
-          {/* Main Inspection Deck (Split vs Single View) */}
-          {deckView === 'split' && (
-            <div className="grid gap-6 xl:grid-cols-2">
-              {/* Left Column: Dark Studio Code/Text Editor with Line Numbers */}
-              <div>
-                <StudioCodeEditor
-                  value={editorContent}
-                  onChange={setEditorContent}
-                  onEnhanceBullet={handleEnhanceBullet}
-                  isEnhancing={isEnhancing}
-                  enhanceFeedback={enhanceFeedback}
-                  onPrompt={applyPrompt}
-                  instruction={instruction}
-                  setInstruction={setInstruction}
-                  working={working}
-                  onAutoRemediate={handleAutoRemediateFluff}
-                  fluffCount={xrayData?.fluff_words_detected?.length || 0}
-                  remediatedPulse={remediatedPulse}
-                  onOpenDiffPreview={() => setDeckView('diff')}
-                  onDirectPdfDownload={handleDirectPdfDownload}
-                  isDownloadingPdf={isDownloadingPdf}
-                  isScoringLive={isScoringLive || isXRayLoading}
-                />
-              </div>
-
-              {/* Right Column: Recruiter 6-Sec X-Ray Heatmap */}
-              <div>
-                <RecruiterXRayHeatmap
-                  content={editorContent}
-                  xrayData={xrayData}
-                  onAutoRemediate={handleAutoRemediateFluff}
-                  remediatedPulse={remediatedPulse}
-                  onOpenDiffPreview={() => setDeckView('diff')}
-                />
+          {hasDraftEdits && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border p-4">
+              <p className="text-sm text-foreground" role="status">Save your edits to include them in the approval workflow.</p>
+              <div className="flex flex-wrap gap-2">
+                <StudioButton variant="secondary" onClick={() => setEditorContent(activeVersion.content)} disabled={working}>Discard edits</StudioButton>
+                <StudioButton onClick={persistDraft} disabled={!editorContent.trim()} loading={working}>Save draft</StudioButton>
               </div>
             </div>
           )}
 
-          {deckView === 'candidate' && (
-            <StudioCodeEditor
-              value={editorContent}
-              onChange={setEditorContent}
-              onEnhanceBullet={handleEnhanceBullet}
-              isEnhancing={isEnhancing}
-              enhanceFeedback={enhanceFeedback}
-              onPrompt={applyPrompt}
-              instruction={instruction}
-              setInstruction={setInstruction}
-              working={working}
-              onAutoRemediate={handleAutoRemediateFluff}
-              fluffCount={xrayData?.fluff_words_detected?.length || 0}
-              remediatedPulse={remediatedPulse}
-              onOpenDiffPreview={() => setDeckView('diff')}
-              onDirectPdfDownload={handleDirectPdfDownload}
-              isDownloadingPdf={isDownloadingPdf}
-              isScoringLive={isScoringLive || isXRayLoading}
-            />
-          )}
+          <div className={cn('grid gap-6', deckView === 'split' && 'xl:grid-cols-2')}>
+            {(deckView === 'split' || deckView === 'candidate') && (
+              <StudioCodeEditor
+                value={editorContent}
+                onChange={setEditorContent}
+                onEnhanceBullet={handleEnhanceBullet}
+                isEnhancing={isEnhancing}
+                enhanceFeedback={enhanceFeedback}
+                onPrompt={applyPrompt}
+                instruction={instruction}
+                setInstruction={setInstruction}
+                working={working}
+                hasDraftEdits={hasDraftEdits}
+                onOpenDiffPreview={() => setDeckView('diff')}
+                onDirectPdfDownload={handleDirectPdfDownload}
+                isDownloadingPdf={isDownloadingPdf}
+                isScoringLive={isScoringLive}
+              />
+            )}
+            {(deckView === 'split' || deckView === 'evidence') && (
+              <EvidenceReview
+                data={currentReview?.data}
+                loading={isScoringLive}
+                error={currentReview?.error}
+                retry={() => setReviewAttempt((attempt) => attempt + 1)}
+              />
+            )}
+            {deckView === 'diff' && (
+              <LiveDiffPreviewDeck
+                originalText={activeVersion.content}
+                editedText={editorContent}
+                onClose={() => setDeckView('split')}
+              />
+            )}
+          </div>
 
-          {deckView === 'xray' && (
-            <RecruiterXRayHeatmap
-              content={editorContent}
-              xrayData={xrayData}
-              onAutoRemediate={handleAutoRemediateFluff}
-              remediatedPulse={remediatedPulse}
-              onOpenDiffPreview={() => setDeckView('diff')}
-            />
-          )}
-
-          {deckView === 'diff' && (
-            <LiveDiffPreviewDeck
-              originalText={originalDraftForDiff}
-              remediatedText={editorContent}
-              onApply={() => {
-                setOriginalDraftForDiff(editorContent);
-                setDeckView('split');
-              }}
-              onClose={() => setDeckView('split')}
-              fluffCount={xrayData?.fluff_words_detected?.length || 0}
-            />
-          )}
-
-          {/* Secondary Paneling: ATS Rubric Diagnostic & GitHub Evidence Suggestions */}
           <div className="grid gap-6 xl:grid-cols-2">
-            <RequirementsPanel
-              version={activeVersion}
-              atsDiagnostic={liveAtsDiagnostic}
-              isScoringLive={isScoringLive}
-              xrayData={xrayData}
-            />
+            <RequirementsPanel review={currentReview?.data} isScoringLive={isScoringLive} />
             <SuggestionsPanel
               version={activeVersion}
               githubStatus={githubStatus}
               repositories={repositories}
               selectedRepositories={selectedRepositories}
               githubProjects={githubProjects}
-              githubWorking={githubWorking}
+              githubWorking={githubWorking || hasDraftEdits}
               onConnect={startGitHubConnection}
               onToggleRepository={toggleRepository}
               onSearchEvidence={searchGitHubEvidence}
@@ -2449,6 +1488,7 @@ const ResumeStudio = () => {
             version={activeVersion}
             decisions={changeDecisions}
             working={working}
+            hasDraftEdits={hasDraftEdits}
             onDecision={decideChange}
             onApprove={approveVersion}
           />
@@ -2459,20 +1499,21 @@ const ResumeStudio = () => {
       {versions.length > 0 && (
         <StudioCard variant="default" className="p-5">
           <div className="flex items-center gap-2">
-            <FileClock className="h-4 w-4 text-cyan-400" />
-            <h2 className="text-sm font-bold text-white">Version history</h2>
+            <FileClock className="h-4 w-4 text-primary" />
+            <h2 className="text-sm font-bold text-foreground">Version history</h2>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {versions.map((version, index) => (
               <button
                 key={version.id}
                 type="button"
+                disabled={working || hasDraftEdits}
                 onClick={() => setActiveVersion(version)}
                 className={cn(
                   'rounded-lg border px-3 py-2 text-xs font-bold transition cursor-pointer',
                   activeVersion?.id === version.id
-                    ? 'border-cyan-500/50 bg-cyan-500/20 text-cyan-300'
-                    : 'border-[#283548] bg-[#171F2C] text-slate-300 hover:bg-[#1F2937]'
+                    ? 'border-blue-200 bg-accent text-primary'
+                    : 'border-border bg-muted text-foreground hover:bg-accent'
                 )}
               >
                 Version {versions.length - index} · {new Date(version.created_at).toLocaleDateString('en-IN')}

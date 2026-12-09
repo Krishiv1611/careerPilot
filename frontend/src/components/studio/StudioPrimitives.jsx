@@ -21,17 +21,17 @@ export function StudioCard({
   const shouldReduceMotion = useReducedMotion();
 
   const variantClasses = {
-    default: 'bg-[#0F141C] border border-[#1F2937] text-slate-100',
-    elevated: 'bg-[#171F2C] border border-[#283548] text-slate-100',
-    glass: 'studio-glass text-slate-100',
-    interactive: 'bg-[#0F141C] border border-[#1F2937] hover:border-slate-600 text-slate-100',
+    default: 'bg-card border border-border text-foreground',
+    elevated: 'bg-muted border border-border text-foreground',
+    glass: 'studio-glass text-foreground',
+    interactive: 'bg-card border border-border hover:border-border text-foreground',
   };
 
   const glowClasses = {
-    emerald: 'hover:border-emerald-500/50 hover:shadow-[0_0_25px_-5px_rgba(16,185,129,0.25)]',
-    cyan: 'hover:border-cyan-500/50 hover:shadow-[0_0_25px_-5px_rgba(6,182,212,0.25)]',
-    amber: 'hover:border-amber-500/50 hover:shadow-[0_0_25px_-5px_rgba(245,158,11,0.25)]',
-    crimson: 'hover:border-rose-500/50 hover:shadow-[0_0_25px_-5px_rgba(239,68,68,0.25)]',
+    emerald: 'hover:border-emerald-200 ',
+    cyan: 'hover:border-blue-200 ',
+    amber: 'hover:border-amber-200 ',
+    crimson: 'hover:border-rose-200 ',
   };
 
   const isClickable = interactive || Boolean(props.onClick);
@@ -43,7 +43,7 @@ export function StudioCard({
       className={cn(
         'rounded-2xl transition-colors duration-200',
         variantClasses[variant] || variantClasses.default,
-        !glow && 'hover:border-slate-700/80',
+        !glow && 'hover:border-border',
         glow && glowClasses[glow],
         isClickable && 'cursor-pointer',
         className
@@ -72,32 +72,32 @@ export function StudioBadge({
 
   const variantStyles = {
     cyan: {
-      badge: 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30',
-      dot: 'bg-cyan-400',
-      ping: 'bg-cyan-400',
+      badge: 'bg-accent text-primary border-blue-200',
+      dot: 'bg-primary',
+      ping: 'bg-primary',
     },
     emerald: {
-      badge: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+      badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
       dot: 'bg-emerald-400',
       ping: 'bg-emerald-400',
     },
     amber: {
-      badge: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
+      badge: 'bg-amber-50 text-amber-700 border-amber-200',
       dot: 'bg-amber-400',
       ping: 'bg-amber-400',
     },
     crimson: {
-      badge: 'bg-rose-500/10 text-rose-300 border-rose-500/30',
+      badge: 'bg-rose-50 text-rose-700 border-rose-200',
       dot: 'bg-rose-400',
       ping: 'bg-rose-400',
     },
     neutral: {
-      badge: 'bg-slate-800/80 text-slate-300 border-slate-700/60',
+      badge: 'bg-muted text-foreground border-border',
       dot: 'bg-slate-400',
       ping: 'bg-slate-400',
     },
     default: {
-      badge: 'bg-slate-800/80 text-slate-300 border-slate-700/60',
+      badge: 'bg-muted text-foreground border-border',
       dot: 'bg-slate-400',
       ping: 'bg-slate-400',
     },
@@ -127,7 +127,7 @@ export function StudioBadge({
           {shouldPulse && (
             <span
               className={cn(
-                'absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping',
+                'absolute inline-flex h-full w-full rounded-full opacity-75 ',
                 style.ping
               )}
             />
@@ -161,17 +161,17 @@ export function StudioButton({
 
   const variantStyles = {
     primary:
-      'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-semibold shadow-lg shadow-emerald-500/20 hover:shadow-cyan-500/25 hover:brightness-105 active:brightness-95',
+      'bg-primary text-primary-foreground font-semibold shadow-sm   hover:brightness-105 active:brightness-95',
     secondary:
-      'bg-[#171F2C] hover:bg-[#1F2937] text-slate-100 font-medium border border-[#283548] hover:border-slate-500/60 shadow-sm',
+      'bg-muted hover:bg-accent text-foreground font-medium border border-border hover:border-slate-500/60 shadow-sm',
     glass:
-      'bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 font-medium border border-white/10 hover:border-white/20 backdrop-blur-md shadow-sm',
+      'bg-muted hover:bg-muted text-foreground font-medium border border-border hover:border-border backdrop-blur-md shadow-sm',
     ghost:
-      'bg-transparent hover:bg-white/[0.06] text-slate-300 hover:text-white font-medium',
+      'bg-transparent hover:bg-muted text-foreground hover:text-foreground font-medium',
     danger:
-      'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-medium border border-rose-500/30 hover:border-rose-500/50',
+      'bg-rose-50 hover:bg-rose-50 text-rose-700 font-medium border border-rose-200 hover:border-rose-200',
     emerald:
-      'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold shadow-lg shadow-emerald-500/20',
+      'bg-emerald-500 hover:bg-emerald-400 text-primary-foreground font-semibold shadow-sm ',
   };
 
   const sizeStyles = {
@@ -237,9 +237,9 @@ export function StudioPillTab({
   const shouldReduceMotion = useReducedMotion();
 
   const accentStyles = {
-    cyan: 'bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border-cyan-500/40 shadow-cyan-500/10',
-    emerald: 'bg-emerald-500/20 border-emerald-500/40 shadow-emerald-500/10',
-    amber: 'bg-amber-500/20 border-amber-500/40 shadow-amber-500/10',
+    cyan: 'bg-accent border-blue-200 ',
+    emerald: 'bg-emerald-50 border-emerald-200 ',
+    amber: 'bg-amber-50 border-amber-200 ',
   };
 
   return (
@@ -251,7 +251,7 @@ export function StudioPillTab({
       onClick={onClick}
       className={cn(
         'relative px-3.5 py-1.5 rounded-xl text-sm font-medium transition-colors duration-200 outline-none select-none flex items-center gap-2 cursor-pointer',
-        active ? 'text-white font-semibold' : 'text-slate-400 hover:text-slate-200',
+        active ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground',
         disabled && 'opacity-40 cursor-not-allowed',
         className
       )}
@@ -276,7 +276,7 @@ export function StudioPillTab({
         {Icon && <Icon className="w-4 h-4 flex-shrink-0" />}
         <span>{children}</span>
         {badge !== null && badge !== undefined && (
-          <span className="text-xs px-1.5 py-0.5 rounded-md bg-white/10 text-slate-200">
+          <span className="text-xs px-1.5 py-0.5 rounded-md bg-muted text-foreground">
             {badge}
           </span>
         )}
@@ -301,7 +301,7 @@ export function StudioPillTabs({
     <div
       role="tablist"
       className={cn(
-        'inline-flex items-center gap-1 p-1 rounded-2xl bg-[#0F141C] border border-[#1F2937]',
+        'inline-flex items-center gap-1 p-1 rounded-2xl bg-card border border-border',
         className
       )}
     >
@@ -369,9 +369,9 @@ export function StudioMotionDrawer({
   };
 
   const positionClasses = {
-    right: 'inset-y-0 right-0 border-l border-[#1F2937]',
-    left: 'inset-y-0 left-0 border-r border-[#1F2937]',
-    bottom: 'inset-x-0 bottom-0 max-h-[85vh] border-t border-[#1F2937] rounded-t-2xl',
+    right: 'inset-y-0 right-0 border-l border-border',
+    left: 'inset-y-0 left-0 border-r border-border',
+    bottom: 'inset-x-0 bottom-0 max-h-[85vh] border-t border-border rounded-t-2xl',
   };
 
   const variants = {
@@ -404,7 +404,7 @@ export function StudioMotionDrawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/35 backdrop-blur-sm"
             onClick={onClose}
             aria-hidden="true"
           />
@@ -422,25 +422,25 @@ export function StudioMotionDrawer({
                 : { type: 'spring', damping: 30, stiffness: 350 }
             }
             className={cn(
-              'fixed bg-[#0F141C] text-slate-100 shadow-2xl flex flex-col',
+              'fixed bg-card text-foreground shadow-sm flex flex-col',
               positionClasses[side] || positionClasses.right,
               sizeClasses[size] || sizeClasses.md,
               className
             )}
           >
             {(title || description || showClose) && (
-              <div className="flex items-center justify-between border-b border-[#1F2937] px-6 py-4">
+              <div className="flex items-center justify-between border-b border-border px-6 py-4">
                 <div>
-                  {title && <h3 className="text-lg font-semibold text-slate-100">{title}</h3>}
+                  {title && <h3 className="text-lg font-semibold text-foreground">{title}</h3>}
                   {description && (
-                    <p className="text-sm text-slate-400 mt-0.5">{description}</p>
+                    <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
                   )}
                 </div>
                 {showClose && (
                   <button
                     type="button"
                     onClick={onClose}
-                    className="rounded-xl p-2 text-slate-400 hover:text-slate-200 hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    className="rounded-xl p-2 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                     aria-label="Close drawer"
                   >
                     <X className="w-5 h-5" />

@@ -40,7 +40,7 @@ class JobRealityServiceTests(TestCase):
         audit = audit_job_reality(title, jd, company="Sketchy Agency")
         self.assertLess(audit["role_health_score"], 50)
         self.assertEqual("High-Risk Post", audit["health_verdict"])
-        self.assertTrue(any("overload" in r.lower() for r in audit["red_flags"]))
+        self.assertTrue(any("technologies" in r.lower() for r in audit["red_flags"]))
         self.assertTrue(any("burnout" in r.lower() or "weekend" in r.lower() or "hats" in r.lower() for r in audit["red_flags"]))
         self.assertEqual("High", audit["ghost_job_risk"])
 

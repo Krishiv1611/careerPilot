@@ -18,7 +18,6 @@ import {
   Loader2,
   Play,
   RefreshCw,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Terminal,
@@ -56,10 +55,10 @@ const SyntaxHighlightedCode = ({ code = '' }) => {
         if (isComment) {
           return (
             <div key={lineIdx} className="table-row">
-              <span className="table-cell select-none pr-4 text-right text-slate-600 font-mono text-xs w-8">
+              <span className="table-cell select-none pr-4 text-right text-muted-foreground font-mono text-xs w-8">
                 {lineIdx + 1}
               </span>
-              <span className="table-cell font-mono text-xs text-slate-500 italic whitespace-pre">
+              <span className="table-cell font-mono text-xs text-muted-foreground italic whitespace-pre">
                 {line}
               </span>
             </div>
@@ -72,14 +71,14 @@ const SyntaxHighlightedCode = ({ code = '' }) => {
 
         return (
           <div key={lineIdx} className="table-row">
-            <span className="table-cell select-none pr-4 text-right text-slate-600 font-mono text-xs w-8">
+            <span className="table-cell select-none pr-4 text-right text-muted-foreground font-mono text-xs w-8">
               {lineIdx + 1}
             </span>
             <span className="table-cell font-mono text-xs whitespace-pre">
               {tokens.map((token, tokenIdx) => {
                 if (/^["'].*["']$/.test(token)) {
                   return (
-                    <span key={tokenIdx} className="text-emerald-400 font-semibold">
+                    <span key={tokenIdx} className="text-emerald-700 font-semibold">
                       {token}
                     </span>
                   );
@@ -90,27 +89,27 @@ const SyntaxHighlightedCode = ({ code = '' }) => {
                   )
                 ) {
                   return (
-                    <span key={tokenIdx} className="text-cyan-300 font-bold">
+                    <span key={tokenIdx} className="text-primary font-bold">
                       {token}
                     </span>
                   );
                 }
                 if (/^\d+$/.test(token)) {
                   return (
-                    <span key={tokenIdx} className="text-amber-400">
+                    <span key={tokenIdx} className="text-amber-700">
                       {token}
                     </span>
                   );
                 }
                 if (/^[{}()[\].,;:]+$/.test(token)) {
                   return (
-                    <span key={tokenIdx} className="text-slate-400">
+                    <span key={tokenIdx} className="text-muted-foreground">
                       {token}
                     </span>
                   );
                 }
                 return (
-                  <span key={tokenIdx} className="text-slate-200">
+                  <span key={tokenIdx} className="text-foreground">
                     {token}
                   </span>
                 );
@@ -129,7 +128,6 @@ const BlueprintDrawer = ({ skill, isOpen, onClose }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copiedSnippet, setCopiedSnippet] = useState(false);
-  const [copiedBullet, setCopiedBullet] = useState(false);
 
   useEffect(() => {
     if (!skill || !isOpen) return;
@@ -161,13 +159,6 @@ const BlueprintDrawer = ({ skill, isOpen, onClose }) => {
     }
   };
 
-  const copyBullet = () => {
-    if (blueprint?.suggested_bullet) {
-      navigator.clipboard.writeText(blueprint.suggested_bullet);
-      setCopiedBullet(true);
-      setTimeout(() => setCopiedBullet(false), 2000);
-    }
-  };
 
   return (
     <StudioMotionDrawer
@@ -175,57 +166,57 @@ const BlueprintDrawer = ({ skill, isOpen, onClose }) => {
       onClose={onClose}
       size="xl"
       title={`48-Hour Sprint Blueprint: ${skill || ''}`}
-      description="Executable reference architecture, required file manifest, and quantified STAR bullet."
+      description="Project steps, example files, and a prompt to document your own work."
     >
       {loading ? (
         <div className="grid min-h-[40vh] place-items-center">
           <div className="flex flex-col items-center gap-3">
-            <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
-            <p className="font-mono text-xs text-slate-400">Loading blueprint manifest...</p>
+            <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            <p className="font-mono text-xs text-muted-foreground">Loading blueprint manifest...</p>
           </div>
         </div>
       ) : error ? (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-300">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-700">
           <div className="flex items-center gap-2 font-bold">
-            <AlertTriangle className="h-4 w-4 text-amber-400" />
+            <AlertTriangle className="h-4 w-4 text-amber-700" />
             <span>Curated Blueprint Notice</span>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-amber-200">{error}</p>
+          <p className="mt-2 text-xs leading-relaxed text-amber-700">{error}</p>
         </div>
       ) : blueprint ? (
         <div className="space-y-6">
           {/* Header Card */}
-          <div className="rounded-2xl border border-[#1F2937] bg-[#171F2C] p-5">
+          <div className="rounded-2xl border border-border bg-muted p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <StudioBadge variant="cyan" size="sm">
                 48-Hour Implementation Target
               </StudioBadge>
-              <span className="font-mono text-xs text-slate-400">
-                {blueprint.required_files?.length || 0} Required Manifest Files
+              <span className="font-mono text-xs text-muted-foreground">
+                {blueprint.required_files?.length || 0} Checklist entries
               </span>
             </div>
-            <h3 className="mt-3 text-xl font-bold text-slate-100">{blueprint.title}</h3>
-            <p className="mt-2 text-xs leading-relaxed text-slate-300">{blueprint.summary}</p>
+            <h3 className="mt-3 text-xl font-bold text-foreground">{blueprint.title}</h3>
+            <p className="mt-2 text-xs leading-relaxed text-foreground">{blueprint.summary}</p>
           </div>
 
           {/* Required Repository Files Manifest */}
-          <div className="rounded-2xl border border-[#1F2937] bg-[#0F141C] p-5 space-y-3">
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
             <div className="flex items-center gap-2">
-              <FileCode className="h-4 w-4 text-cyan-400" />
-              <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-200">
+              <FileCode className="h-4 w-4 text-primary" />
+              <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                 Required Repository Files Manifest
               </h4>
             </div>
-            <p className="text-xs text-slate-400">
-              The automated repository inspector verifies these exact files to validate proof of implementation:
+            <p className="text-xs text-muted-foreground">
+              These names can help make your project easy to review:
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               {blueprint.required_files.map((file) => (
                 <span
                   key={file}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#1F2937] bg-[#05070A] px-3 py-1.5 font-mono text-xs text-slate-200 shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-3 py-1.5 font-mono text-xs text-foreground shadow-xs"
                 >
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  <Check className="h-3.5 w-3.5 text-emerald-700" />
                   <span>{file}</span>
                 </span>
               ))}
@@ -233,10 +224,10 @@ const BlueprintDrawer = ({ skill, isOpen, onClose }) => {
           </div>
 
           {/* Sequential Implementation Steps */}
-          <div className="rounded-2xl border border-[#1F2937] bg-[#0F141C] p-5 space-y-3">
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-3">
             <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-purple-400" />
-              <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-200">
+              <Layers className="h-4 w-4 text-purple-700" />
+              <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                 Sequential Implementation Roadmap
               </h4>
             </div>
@@ -244,9 +235,9 @@ const BlueprintDrawer = ({ skill, isOpen, onClose }) => {
               {blueprint.steps.map((step, idx) => (
                 <li
                   key={idx}
-                  className="flex items-start gap-3 rounded-xl border border-[#1F2937]/70 bg-[#171F2C]/50 p-3 text-xs leading-relaxed text-slate-200"
+                  className="flex items-start gap-3 rounded-xl border border-border bg-muted p-3 text-xs leading-relaxed text-foreground"
                 >
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-lg bg-cyan-500/20 font-mono text-xs font-bold text-cyan-300 border border-cyan-500/40">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-lg bg-accent font-mono text-xs font-bold text-primary border border-blue-200">
                     {idx + 1}
                   </span>
                   <span>{step}</span>
@@ -259,37 +250,37 @@ const BlueprintDrawer = ({ skill, isOpen, onClose }) => {
           {blueprint.starter_snippet && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                  <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+                <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                  <Terminal className="h-3.5 w-3.5 text-emerald-700" />
                   Reference Architecture Starter Snippet
                 </span>
                 <button
                   type="button"
                   onClick={copySnippet}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-white/[0.04] px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-white/[0.08] transition cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
                 >
                   {copiedSnippet ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-emerald-400" /> Copied Snippet
+                      <Check className="h-3.5 w-3.5 text-emerald-700" /> Copied Snippet
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3.5 w-3.5 text-slate-400" /> Copy Code
+                      <Copy className="h-3.5 w-3.5 text-muted-foreground" /> Copy Code
                     </>
                   )}
                 </button>
               </div>
 
               {/* Terminal Code Box */}
-              <div className="overflow-hidden rounded-xl border border-[#1F2937] bg-[#05070A] shadow-2xl">
-                <div className="flex items-center justify-between border-b border-[#1F2937] bg-[#0A0E14] px-4 py-2 text-[11px] font-mono text-slate-400">
+              <div className="overflow-hidden rounded-xl border border-border bg-muted shadow-sm">
+                <div className="flex items-center justify-between border-b border-border bg-muted px-4 py-2 text-[11px] font-mono text-muted-foreground">
                   <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-rose-500/70" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-amber-500/70" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/70" />
-                    <span className="ml-2 text-slate-400">starter-template</span>
+                    <span className="h-2.5 w-2.5 rounded-full bg-rose-50" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-50" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-50" />
+                    <span className="ml-2 text-muted-foreground">starter-template</span>
                   </div>
-                  <span className="text-[10px] text-slate-500">UTF-8</span>
+                  <span className="text-[10px] text-muted-foreground">UTF-8</span>
                 </div>
                 <div className="max-h-72 overflow-x-auto p-4">
                   <SyntaxHighlightedCode code={blueprint.starter_snippet} />
@@ -298,34 +289,11 @@ const BlueprintDrawer = ({ skill, isOpen, onClose }) => {
             </div>
           )}
 
-          {/* Quantified STAR Resume Bullet */}
           {blueprint.suggested_bullet && (
-            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4.5 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
-                  <Sparkles className="h-4 w-4 text-emerald-400" />
-                  Quantified STAR Resume Bullet (Pre-Calibrated)
-                </span>
-                <button
-                  type="button"
-                  onClick={copyBullet}
-                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-1 text-xs font-bold text-emerald-200 hover:bg-emerald-500/30 transition cursor-pointer"
-                >
-                  {copiedBullet ? (
-                    <>
-                      <Check className="h-3 w-3 text-emerald-300" /> Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3 w-3 text-emerald-400" /> Copy Bullet
-                    </>
-                  )}
-                </button>
-              </div>
-              <p className="rounded-xl border border-emerald-500/20 bg-[#05070A]/70 p-3 font-mono text-xs leading-relaxed text-emerald-100">
-                {blueprint.suggested_bullet}
-              </p>
-            </div>
+            <section className="rounded-2xl border border-border p-4">
+              <h3 className="text-sm font-semibold text-foreground">Document your project</h3>
+              <p className="mt-2 text-sm text-foreground">{blueprint.suggested_bullet}</p>
+            </section>
           )}
         </div>
       ) : null}
@@ -333,111 +301,30 @@ const BlueprintDrawer = ({ skill, isOpen, onClose }) => {
   );
 };
 
-/* Terminal Simulator for GitHub Repo Verification */
-const RepoVerificationTerminal = ({
-  priority,
-  verifying,
-  repoUrl,
-  verifyResult,
-  onCopyBullet,
-  copiedBullet,
-}) => {
-  return (
-    <div className="overflow-hidden rounded-xl border border-[#1F2937] bg-[#05070A] shadow-xl text-left">
-      {/* Terminal Title Bar */}
-      <div className="flex items-center justify-between border-b border-[#1F2937] bg-[#0A0E14] px-3.5 py-2 text-[11px] font-mono text-slate-400">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-rose-500/80" />
-          <span className="h-2 w-2 rounded-full bg-amber-500/80" />
-          <span className="h-2 w-2 rounded-full bg-emerald-500/80" />
-          <span className="ml-1.5 text-slate-400">
-            bash &mdash; proof-verifier:~/evidence/{priority.skill.toLowerCase()}
-          </span>
-        </div>
-        <span className="text-[10px] text-cyan-400 font-bold">git-ast-scan</span>
-      </div>
-
-      {/* Terminal Output */}
-      <div className="p-3.5 font-mono text-xs space-y-2 leading-relaxed">
-        <div className="text-slate-400">
-          <span className="text-emerald-400">$</span> git verify-repo --target={repoUrl || 'https://github.com/...'} --skill={priority.skill}
-        </div>
-
-        {verifying && (
-          <div className="space-y-1.5 pt-1 text-slate-300">
-            <div className="flex items-center gap-2 text-cyan-400">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              <span>[1/4] Cloning public repository manifest &amp; directory tree...</span>
-            </div>
-            <div className="flex items-center gap-2 text-slate-400">
-              <span className="text-slate-600">&gt;</span>
-              <span>[2/4] Parsing AST signatures and dependencies...</span>
-            </div>
-            <div className="flex items-center gap-2 text-slate-400">
-              <span className="text-slate-600">&gt;</span>
-              <span>[3/4] Cross-referencing against 48-hour blueprint artifacts...</span>
-            </div>
-            <div className="flex items-center gap-2 text-slate-400">
-              <span className="text-slate-600">&gt;</span>
-              <span>[4/4] Synthesizing truth-guarded STAR bullet metrics...</span>
-            </div>
-          </div>
-        )}
-
-        {verifyResult && !verifying && (
-          <div className="space-y-2 pt-1">
-            {verifyResult.verified ? (
-              <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>[SUCCESS] Authentic repository verified with high confidence!</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 text-rose-400 font-bold">
-                <ShieldAlert className="h-3.5 w-3.5" />
-                <span>[INCOMPLETE] Repository check flagged missing blueprint artifacts:</span>
-              </div>
-            )}
-
-            <ul className="space-y-1 pl-4 text-[11px] text-slate-300 list-disc">
-              {verifyResult.reasons.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
-
-            {verifyResult.generated_bullet && (
-              <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1">
-                    <Sparkles className="h-3 w-3 text-emerald-400" />
-                    STAR Resume Bullet Formulated
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onCopyBullet(verifyResult.generated_bullet, priority.id)}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/30 transition cursor-pointer"
-                  >
-                    {copiedBullet === priority.id ? (
-                      <>
-                        <Check className="h-2.5 w-2.5 text-emerald-300" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-2.5 w-2.5 text-emerald-400" /> Copy
-                      </>
-                    )}
-                  </button>
-                </div>
-                <p className="text-xs text-slate-100 font-mono">
-                  {verifyResult.generated_bullet}
-                </p>
-              </div>
-            )}
-          </div>
+const RepositoryCheck = ({ loading, result }) => (
+  <section className="rounded-xl border border-border p-4 text-sm">
+    <h3 className="font-semibold text-foreground">Public GitHub file check</h3>
+    {loading ? (
+      <p role="status" className="mt-2 text-muted-foreground">Fetching the repository?s root entries...</p>
+    ) : result ? (
+      <div className="mt-2 space-y-2">
+        <p className={result.verified ? 'text-emerald-700' : 'text-muted-foreground'}>
+          {result.verified ? 'Matching file or folder names found' : 'No matching files reported'}
+        </p>
+        <ul className="list-inside list-disc space-y-1 text-foreground">
+          {result.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        </ul>
+        {result.matched_files?.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label="Matching repository entries">
+            {result.matched_files.map((file) => (
+              <li key={file} className="rounded-lg border border-border px-2 py-1 font-mono text-xs text-foreground">{file}</li>
+            ))}
+          </ul>
         )}
       </div>
-    </div>
-  );
-};
+    ) : null}
+  </section>
+);
 
 /* Quick Workbench for Skills passed from URL params but not in top 3 priorities */
 const QuickSkillWorkbench = ({ skill, onOpenBlueprint }) => {
@@ -466,23 +353,23 @@ const QuickSkillWorkbench = ({ skill, onOpenBlueprint }) => {
     <StudioCard
       variant="elevated"
       glow="cyan"
-      className="p-5 border-cyan-500/40 bg-gradient-to-br from-[#171F2C] to-[#0F141C]"
+      className="p-5 border-blue-200 from-[#171F2C] to-[#0F141C]"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-accent text-primary border border-blue-200">
             <Zap className="h-5 w-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-400">
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-primary">
                 Targeted Sprint Skill
               </span>
               <StudioBadge variant="cyan" size="xs">
                 Autopsy Recovery
               </StudioBadge>
             </div>
-            <h3 className="text-lg font-bold text-slate-100">{skill}</h3>
+            <h3 className="text-lg font-bold text-foreground">{skill}</h3>
           </div>
         </div>
 
@@ -497,9 +384,9 @@ const QuickSkillWorkbench = ({ skill, onOpenBlueprint }) => {
       </div>
 
       {blueprint && !loading && (
-        <div className="mt-4 pt-3 border-t border-[#1F2937] text-xs text-slate-300">
-          <p className="font-semibold text-slate-200">{blueprint.title}</p>
-          <p className="mt-1 text-slate-400">{blueprint.summary}</p>
+        <div className="mt-4 pt-3 border-t border-border text-xs text-foreground">
+          <p className="font-semibold text-foreground">{blueprint.title}</p>
+          <p className="mt-1 text-muted-foreground">{blueprint.summary}</p>
         </div>
       )}
     </StudioCard>
@@ -518,7 +405,6 @@ const Growth = () => {
   const [verificationResults, setVerificationResults] = useState({});
   const [activeBlueprintSkill, setActiveBlueprintSkill] = useState(null);
   const [highlightedSkill, setHighlightedSkill] = useState('');
-  const [copiedBulletId, setCopiedBulletId] = useState(null);
 
   const priorityRefs = useRef({});
 
@@ -599,7 +485,7 @@ const Growth = () => {
       const result = await verifyGitHubRepo(url, priority.skill);
       setVerificationResults((current) => ({
         ...current,
-        [priority.id]: result,
+        [priority.id]: { result, url },
       }));
     } catch (verifyErr) {
       setError(verifyErr.response?.data?.detail || 'GitHub repo inspection failed.');
@@ -633,19 +519,10 @@ const Growth = () => {
     }
   };
 
-  const handleCopyBullet = (bulletText, id) => {
-    navigator.clipboard.writeText(bulletText);
-    setCopiedBulletId(id);
-    setTimeout(() => setCopiedBulletId(null), 2000);
-  };
-
-  // Progress telemetry calculations
   const totalPriorities = plan.priorities.length;
   const completedPriorities = plan.priorities.filter((p) => p.status === 'completed').length;
   const progressPercent = totalPriorities > 0 ? Math.round((completedPriorities / totalPriorities) * 100) : 0;
-  const githubVerifiedCount = plan.priorities.filter(
-    (p) => p.status === 'completed' && p.completion_source === 'github_verified'
-  ).length;
+  const linkedEvidenceCount = plan.priorities.filter((p) => p.status === 'completed' && p.evidence_url).length;
 
   const isHighlightedSkillInPriorities =
     highlightedSkill &&
@@ -655,9 +532,9 @@ const Growth = () => {
     return (
       <div className="grid min-h-[50vh] place-items-center">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-cyan-400" />
-          <p className="font-mono text-xs text-slate-400">
-            Synthesizing 48-Hour Growth Workbench...
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="font-mono text-xs text-muted-foreground">
+            Loading your growth plan...
           </p>
         </div>
       </div>
@@ -681,14 +558,14 @@ const Growth = () => {
               <StudioBadge variant="cyan" size="sm">
                 48-Hour Engineering Workbench
               </StudioBadge>
-              <span className="font-mono text-xs text-slate-400">
+              <span className="font-mono text-xs text-muted-foreground">
                 Evidence-Led Candidate Development
               </span>
             </div>
-            <h1 className="text-3xl font-black tracking-[-0.04em] text-slate-100 sm:text-4xl">
+            <h1 className="text-3xl font-bold tracking-[-0.04em] text-foreground sm:text-4xl">
               Growth Blueprint Studio
             </h1>
-            <p className="max-w-2xl text-xs leading-relaxed text-slate-400">
+            <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
               Build unshakeable evidence for recurring requirements from jobs you genuinely
               targeted. Close technical qualifications with executable 48-hour blueprints and
               automated GitHub repo inspection.
@@ -713,18 +590,18 @@ const Growth = () => {
         {totalPriorities > 0 && (
           <StudioCard
             variant="elevated"
-            className="p-5 border-[#1F2937] bg-gradient-to-r from-[#0F141C] via-[#171F2C] to-[#0F141C]"
+            className="p-5 border-border from-[#0F141C] via-[#171F2C] to-[#0F141C]"
           >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 items-center">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 items-center">
               {/* Meter 1: Overall Verification Progress */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-slate-400 uppercase tracking-wider">Blueprint Completion</span>
-                  <span className="font-bold text-cyan-400">{progressPercent}%</span>
+                  <span className="text-muted-foreground uppercase tracking-wider">Blueprint Completion</span>
+                  <span className="font-bold text-primary">{progressPercent}%</span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#05070A] border border-[#1F2937]">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-muted border border-border">
                   <MotionDiv
-                    className="h-full bg-gradient-to-r from-emerald-500 via-cyan-500 to-cyan-400 rounded-full"
+                    className="h-full bg-primary rounded-full"
                     initial={{ width: 0 }}
                     animate={{ width: `${progressPercent}%` }}
                     transition={
@@ -732,50 +609,38 @@ const Growth = () => {
                     }
                   />
                 </div>
-                <p className="text-[11px] text-slate-500 font-mono">
-                  {completedPriorities} of {totalPriorities} priorities verified
+                <p className="text-[11px] text-muted-foreground font-mono">
+                  {completedPriorities} of {totalPriorities} priorities completed
                 </p>
               </div>
 
               {/* Meter 2: GitHub Verified Count */}
-              <div className="rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3 space-y-1">
+              <div className="rounded-xl border border-border bg-muted p-3 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                    GitHub Proof
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground">
+                    Evidence links
                   </span>
-                  <Github className="h-3.5 w-3.5 text-cyan-400" />
+                  <Github className="h-3.5 w-3.5 text-primary" />
                 </div>
-                <p className="text-lg font-black font-mono text-slate-100">
-                  {githubVerifiedCount} <span className="text-xs font-normal text-slate-500">repos</span>
+                <p className="text-lg font-bold font-mono text-foreground">
+                  {linkedEvidenceCount}
                 </p>
-                <p className="text-[10px] text-emerald-400 font-mono">AST &amp; commit verified</p>
-              </div>
-
-              {/* Meter 3: Sprint Cadence */}
-              <div className="rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                    Sprint Pace
-                  </span>
-                  <Clock className="h-3.5 w-3.5 text-amber-400" />
-                </div>
-                <p className="text-lg font-black font-mono text-slate-100">48-Hour</p>
-                <p className="text-[10px] text-amber-400 font-mono">Target pace per skill</p>
+                <p className="text-[10px] text-muted-foreground font-mono">Linked to completed priorities</p>
               </div>
 
               {/* Meter 4: Evidence Source Telemetry */}
-              <div className="rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3 space-y-1">
+              <div className="rounded-xl border border-border bg-muted p-3 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground">
                     Data Foundation
                   </span>
-                  <Layers className="h-3.5 w-3.5 text-purple-400" />
+                  <Layers className="h-3.5 w-3.5 text-purple-700" />
                 </div>
-                <p className="text-lg font-black font-mono text-slate-100">
+                <p className="text-lg font-bold font-mono text-foreground">
                   {plan.evidence_source_count}
                 </p>
-                <p className="text-[10px] text-slate-400 font-mono">
-                  Saved resume {plan.evidence_source_count === 1 ? 'analysis' : 'analyses'}
+                <p className="text-[10px] text-muted-foreground font-mono">
+                  Distinct job {plan.evidence_source_count === 1 ? 'target' : 'targets'}
                 </p>
               </div>
             </div>
@@ -785,13 +650,13 @@ const Growth = () => {
 
       {/* Error Notice */}
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-700" />
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError('')}
-            className="ml-auto font-mono text-xs text-rose-400 hover:text-rose-200"
+            className="ml-auto font-mono text-xs text-rose-700 hover:text-rose-700"
           >
             Dismiss
           </button>
@@ -810,24 +675,25 @@ const Growth = () => {
       {plan.priorities.length > 0 ? (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-cyan-400" />
+            <h2 className="text-sm font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-primary" />
               Prioritized Skill Blueprints ({plan.priorities.length})
             </h2>
-            <span className="text-xs text-slate-500 font-mono">
+            <span className="text-xs text-muted-foreground font-mono">
               Ordered by market occurrence frequency
             </span>
           </div>
 
           <div className="space-y-5">
             {plan.priorities.map((priority, index) => {
-              const verifyResult = verificationResults[priority.id];
               const isVerifying = verifyingId === priority.id;
               const isCompleting = completingId === priority.id;
               const draft = completionDrafts[priority.id] || {
                 evidenceUrl: '',
                 externalConfirmation: false,
               };
+              const check = verificationResults[priority.id];
+              const verifyResult = check?.url === draft.evidenceUrl.trim() ? check.result : null;
               const isAnchorMatch =
                 highlightedSkill &&
                 priority.skill.toLowerCase() === highlightedSkill.toLowerCase();
@@ -841,15 +707,15 @@ const Growth = () => {
                   }}
                   className={cn(
                     'transition-all duration-300 rounded-2xl',
-                    isAnchorMatch && 'ring-2 ring-cyan-400 shadow-[0_0_35px_rgba(6,182,212,0.25)]'
+                    isAnchorMatch && 'ring-2 ring-cyan-400 '
                   )}
                 >
                   <StudioCard
                     variant="default"
-                    className="p-6 border-[#1F2937] bg-[#0F141C] space-y-6"
+                    className="p-6 border-border bg-card space-y-6"
                   >
                     {/* Priority Header */}
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#1F2937] pb-5">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-border pb-5">
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-2">
                           <StudioBadge
@@ -858,16 +724,16 @@ const Growth = () => {
                           >
                             Priority {index + 1}
                           </StudioBadge>
-                          <span className="font-mono text-xs text-slate-400">
-                            Seen in {priority.job_count} target job {priority.job_count === 1 ? 'gap' : 'gaps'}
+                          <span className="font-mono text-xs text-muted-foreground">
+                            Gap in {priority.job_count} target {priority.job_count === 1 ? 'job' : 'jobs'}
                           </span>
                           {isAnchorMatch && (
-                            <span className="rounded-full bg-cyan-500/20 border border-cyan-500/40 px-2 py-0.5 text-[10px] font-mono font-bold text-cyan-300">
+                            <span className="rounded-full bg-accent border border-blue-200 px-2 py-0.5 text-[10px] font-mono font-bold text-primary">
                               Focused Anchor
                             </span>
                           )}
                         </div>
-                        <h3 className="text-2xl font-black text-slate-100">{priority.skill}</h3>
+                        <h3 className="text-2xl font-bold text-foreground">{priority.skill}</h3>
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -884,21 +750,21 @@ const Growth = () => {
 
                     {/* Next Action & Completion Rule */}
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-4 space-y-1.5">
-                        <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-400">
+                      <div className="rounded-xl border border-border bg-muted p-4 space-y-1.5">
+                        <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-primary">
                           Prescribed Next Action
                         </p>
-                        <p className="text-xs leading-relaxed text-slate-200">
+                        <p className="text-xs leading-relaxed text-foreground">
                           {priority.next_action}
                         </p>
                       </div>
 
-                      <div className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-4 space-y-1.5">
-                        <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                      <div className="rounded-xl border border-border bg-muted p-4 space-y-1.5">
+                        <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
                           Verification Standard
                         </p>
-                        <p className="text-xs leading-relaxed text-slate-300">
+                        <p className="text-xs leading-relaxed text-foreground">
                           {priority.completion_rule}
                         </p>
                       </div>
@@ -906,30 +772,23 @@ const Growth = () => {
 
                     {/* Verification Deck: Completed vs Actionable Form */}
                     {priority.status === 'completed' ? (
-                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2">
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-mono font-bold text-emerald-300 flex items-center gap-2">
-                            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                          <span className="text-xs font-mono font-bold text-emerald-700 flex items-center gap-2">
+                            <ShieldCheck className="h-4 w-4 text-emerald-700" />
                             Completed with{' '}
-                            {priority.completion_source === 'github_verified'
-                              ? 'Verified GitHub Repository'
-                              : priority.completion_source === 'evidence_link'
-                              ? 'Linked Production Evidence'
-                              : 'Candidate External Confirmation'}
-                          </span>
-                          <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-emerald-300">
-                            Verified Candidate Evidence
+                            {priority.evidence_url ? 'an evidence link' : 'your confirmation'}
                           </span>
                         </div>
 
-                        {priority.evidence_url && (
+                        {/^https?:\/\//i.test(priority.evidence_url || '') && (
                           <div className="flex items-center gap-2 pt-1">
-                            <span className="text-xs font-mono text-slate-400">Proof Link:</span>
+                            <span className="text-xs font-mono text-muted-foreground">Proof Link:</span>
                             <a
                               href={priority.evidence_url}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-mono text-cyan-300 hover:text-cyan-200 hover:underline truncate"
+                              className="inline-flex items-center gap-1 text-xs font-mono text-primary hover:text-primary hover:underline truncate"
                             >
                               <span>{priority.evidence_url}</span>
                               <ExternalLink className="h-3 w-3 shrink-0" />
@@ -939,13 +798,13 @@ const Growth = () => {
                       </div>
                     ) : (
                       /* Active Evidence Submission & Inspection Deck */
-                      <div className="space-y-4 rounded-xl border border-[#1F2937] bg-[#171F2C]/60 p-4.5">
+                      <div className="space-y-4 rounded-xl border border-border bg-muted p-4.5">
                         <div className="space-y-2">
                           <label
                             htmlFor={`repo-url-${priority.id}`}
-                            className="block text-xs font-mono font-bold text-slate-300"
+                            className="block text-xs font-mono font-bold text-foreground"
                           >
-                            GitHub Repository Evidence URL
+                            Evidence link
                           </label>
                           <div className="flex flex-col sm:flex-row gap-2">
                             <div className="relative flex-1">
@@ -957,7 +816,7 @@ const Growth = () => {
                                   updateCompletionDraft(priority.id, 'evidenceUrl', e.target.value)
                                 }
                                 placeholder="https://github.com/username/project-repo"
-                                className="w-full rounded-xl border border-[#1F2937] bg-[#05070A] px-3.5 py-2.5 font-mono text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                                className="w-full rounded-xl border border-border bg-muted px-3.5 py-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-1 focus:ring-cyan-500 transition"
                               />
                             </div>
                             <StudioButton
@@ -965,32 +824,24 @@ const Growth = () => {
                               size="sm"
                               icon={Github}
                               loading={isVerifying}
-                              disabled={isVerifying}
+                              disabled={Boolean(verifyingId) || !draft.evidenceUrl.trim()}
                               onClick={() => handleVerifyRepo(priority)}
                               className="shrink-0"
                             >
-                              Inspect Repo
+Check GitHub files
                             </StudioButton>
                           </div>
-                          <p className="text-[11px] text-slate-400">
-                            Our AST engine inspects repository file structure, commits, and implementation evidence without inventing claims.
+                          <p className="text-[11px] text-muted-foreground">
+                            For public GitHub projects, compare root file and folder names with the project checklist.
                           </p>
                         </div>
 
-                        {/* Animated GitHub Repo Inspector Console */}
                         {(isVerifying || verifyResult) && (
-                          <RepoVerificationTerminal
-                            priority={priority}
-                            verifying={isVerifying}
-                            repoUrl={draft.evidenceUrl}
-                            verifyResult={verifyResult}
-                            onCopyBullet={handleCopyBullet}
-                            copiedBullet={copiedBulletId}
-                          />
+                          <RepositoryCheck loading={isVerifying} result={verifyResult} />
                         )}
 
                         {/* External Confirmation Checkbox */}
-                        <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                        <label className="flex items-start gap-2.5 text-xs text-foreground cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={draft.externalConfirmation}
@@ -1001,10 +852,10 @@ const Growth = () => {
                                 e.target.checked
                               )
                             }
-                            className="mt-0.5 rounded border-[#1F2937] bg-[#05070A] text-cyan-500 focus:ring-cyan-500/40"
+                            className="mt-0.5 rounded border-border bg-muted text-primary focus:ring-cyan-500/40"
                           />
                           <span className="leading-snug">
-                            I completed this architecture outside CareerPilot and am prepared to defend the technical implementation during an engineering loop.
+                            I finished this work elsewhere.
                           </span>
                         </label>
 
@@ -1018,7 +869,7 @@ const Growth = () => {
                             onClick={() => finishPriority(priority)}
                             icon={Check}
                           >
-                            Mark Complete with Evidence
+                            Mark complete
                           </StudioButton>
                         </div>
                       </div>
@@ -1033,16 +884,16 @@ const Growth = () => {
         /* Empty State */
         <StudioCard
           variant="default"
-          className="p-12 text-center border-dashed border-[#1F2937] bg-[#0F141C] space-y-4"
+          className="p-12 text-center border-dashed border-border bg-card space-y-4"
         >
-          <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-accent text-primary border border-blue-200">
             <BookOpenCheck className="h-7 w-7" />
           </div>
           <div className="space-y-2">
-            <h3 className="text-xl font-bold text-slate-100">
+            <h3 className="text-xl font-bold text-foreground">
               Your Growth Workbench Needs Job Evidence
             </h3>
-            <p className="mx-auto max-w-md text-xs leading-relaxed text-slate-400">
+            <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground">
               Analyze job descriptions with Resume Studio or discover opportunities in Job Search.
               Recurring skill gaps from targeted positions will automatically generate actionable 48-hour blueprints here.
             </p>

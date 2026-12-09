@@ -52,7 +52,8 @@ Software Engineer Intern, Tech Corp
         data = response.json()
         self.assertIn("enhanced_bullet", data)
         self.assertIn("action_verb", data)
-        self.assertTrue(data["enhanced_bullet"].startswith("Engineered") or data["enhanced_bullet"].startswith("Architected"))
+        self.assertTrue(data["enhanced_bullet"].startswith("Contributed to"))
+        self.assertNotIn("throughput", data["enhanced_bullet"])
         self.assertIn("Python", data["enhanced_bullet"])
 
     def test_export_pdf_direct_endpoint_streams_pdf(self):

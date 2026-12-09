@@ -90,52 +90,36 @@ test('subsequent searches update search results without mutating saved jobs', ()
 });
 
 
-test('adding a custom job with health audit prepends to saved jobs', () => {
+test('adding a manual job prepends to saved jobs without changing its provenance', () => {
   const { applySavedJobState } = module;
   const savedJobs = [{ id: 'existing', title: 'Dev', user_state: 'saved' }];
   const customJob = {
     id: 'custom_1',
     title: 'Junior Software Engineer',
     user_state: 'saved',
-    job_health: {
-      role_health_score: 85,
-      health_verdict: 'High Quality',
-      ghost_job_risk: 'Low',
-      red_flags: [],
-      green_flags: ['Focused modern tech stack'],
-    },
+    verification_status: 'user_entered',
+    url: null,
   };
   const result = applySavedJobState(savedJobs, customJob);
   assert.equal(result.length, 2);
   assert.equal(result[0].id, 'custom_1');
-  assert.equal(result[0].job_health.role_health_score, 85);
-  assert.equal(result[0].job_health.health_verdict, 'High Quality');
+  assert.equal(result[0].verification_status, 'user_entered');
+  assert.equal(result[0].url, null);
 });
 
 
-test('filterJobsByHealth filters roles according to health threshold', () => {
-  const { filterJobsByHealth } = module;
-  assert.equal(typeof filterJobsByHealth, 'function');
+test('the checklist filter uses detected items instead of a quality threshold', () => {
+  const { filterJobsByChecklist } = module;
 
   const jobs = [
-    { id: '1', title: 'Healthy Role', job_health: { role_health_score: 85 } },
-    { id: '2', title: 'Borderline Healthy Role', job_health: { role_health_score: 70 } },
-    { id: '3', title: 'Caution Role', job_health: { role_health_score: 65 } },
-    { id: '4', title: 'High Risk Role', job_health: { role_health_score: 30 } },
-    { id: '5', title: 'Unscored Role' },
+    { id: '1', job_health: { red_flags: [] } },
+    { id: '2', job_health: { red_flags: ['Ask about weekend availability.'], role_health_score: 80 } },
+    { id: '3' },
   ];
 
-  assert.equal(filterJobsByHealth(jobs, 'all').length, 5);
-
-  const healthy = filterJobsByHealth(jobs, 'healthy');
-  assert.equal(healthy.length, 3); // 85, 70, and unscored (default 100)
-  assert.deepEqual(healthy.map((j) => j.id), ['1', '2', '5']);
-
-  const caution = filterJobsByHealth(jobs, 'caution');
-  assert.equal(caution.length, 2); // 65, 30
-  assert.deepEqual(caution.map((j) => j.id), ['3', '4']);
-
-  assert.deepEqual(filterJobsByHealth(null), []);
+  assert.deepEqual(filterJobsByChecklist(jobs, 'all'), jobs);
+  assert.deepEqual(filterJobsByChecklist(jobs, 'caution'), [jobs[1]]);
+  assert.deepEqual(filterJobsByChecklist(null), []);
 });
 
 

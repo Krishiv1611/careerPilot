@@ -1,13 +1,15 @@
 import json
 import logging
+import re
 import urllib.request
 import urllib.error
 
 logger = logging.getLogger(__name__)
+REPOSITORY_SAMPLE_LIMIT = 30
 
 
 def _query_github_api(username: str) -> list[dict] | None:
-    url = f"https://api.github.com/users/{username}/repos?sort=updated&per_page=30"
+    url = f"https://api.github.com/users/{username}/repos?type=owner&sort=updated&per_page={REPOSITORY_SAMPLE_LIMIT}"
     req = urllib.request.Request(
         url,
         headers={
@@ -27,13 +29,14 @@ def _query_github_api(username: str) -> list[dict] | None:
 def fetch_github_summary(username: str) -> dict:
     """Fetch public repositories and star summary for candidate GitHub profile."""
     clean_username = username.strip().lstrip("@")
-    repos = _query_github_api(clean_username)
+    repos = _query_github_api(clean_username) if re.fullmatch(r"[a-zA-Z0-9-]{1,39}", clean_username) else None
 
     if repos is None or not isinstance(repos, list):
         return {
             "username": clean_username,
             "found": False,
             "public_repos": 0,
+            "sample_limit": REPOSITORY_SAMPLE_LIMIT,
             "total_stars": 0,
             "top_languages": [],
             "top_projects": [],
@@ -44,9 +47,8 @@ def fetch_github_summary(username: str) -> dict:
     language_counts = {}
     top_projects = []
 
-    for r in repos:
-        if r.get("fork"):
-            continue
+    original_repos = [repository for repository in repos if not repository.get("fork")]
+    for r in original_repos:
         stars = r.get("stargazers_count", 0)
         total_stars += stars
         lang = r.get("language")
@@ -67,7 +69,8 @@ def fetch_github_summary(username: str) -> dict:
     summary = {
         "username": clean_username,
         "found": True,
-        "public_repos": len(repos),
+        "public_repos": len(original_repos),
+        "sample_limit": REPOSITORY_SAMPLE_LIMIT,
         "total_stars": total_stars,
         "top_languages": sorted_langs,
         "top_projects": top_projects[:5],
@@ -82,10 +85,13 @@ def format_github_bullet(summary: dict) -> str:
     stars = summary.get("total_stars", 0)
     langs = summary.get("top_languages", [])
 
-    parts = [f"Maintained {repos} public repositories"]
+    if not repos:
+        return ""
+
+    parts = [f"GitHub portfolio includes {repos} public {'repository' if repos == 1 else 'repositories'}"]
     if langs:
-        parts.append(f"leveraging {', '.join(langs)}")
+        parts.append(f"using {', '.join(langs)}")
     if stars > 0:
-        parts.append(f"with {stars} stars across open-source tools")
+        parts.append(f"with {stars} stars across these repositories")
 
     return " ".join(parts) + "."

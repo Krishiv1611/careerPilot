@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -11,26 +11,19 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Code2,
   Columns3,
   Copy,
   Download,
   ExternalLink,
   FileText,
-  Github,
   GraduationCap,
-  Layers,
   List,
   Loader2,
   Mail,
   Send,
   Shield,
-  ShieldAlert,
-  ShieldCheck,
   Sparkles,
-  Terminal,
   Trash2,
-  UserCheck,
   X,
 } from 'lucide-react';
 
@@ -42,26 +35,23 @@ import {
   getAllApplications,
   getAllJobs,
   getAllResumes,
-  getApplicationAutopsy,
   getApplicationPack,
   getCandidateProfile,
-  getResumeDefenseStressTest,
+  getResumeVersions,
   updateApplicationDetails,
   updateApplicationStatus,
-  verifyGitHubRepo,
 } from '../services/api';
 import {
   ALLOWED_NEXT_STATUSES,
   APPLICATION_STATUSES,
-  generateClientOutreachNote,
   groupApplicationsByStatus,
 } from '../app/application-pipeline';
 import {
   StudioBadge,
   StudioButton,
   StudioCard,
-  StudioMotionDrawer,
 } from '../components/studio/StudioPrimitives';
+import { ApplicationGapReview, ApplicationInterviewPractice } from '../components/studio/ApplicationReviewDrawers';
 import { cn } from '../lib/utils';
 
 const MotionDiv = motion.div;
@@ -72,51 +62,51 @@ const STAGE_THEMES = {
     accent: 'slate',
     dotClass: 'bg-slate-400',
     borderGlow: 'hover:border-slate-500/40',
-    dropHighlight: 'border-slate-400/60 bg-slate-900/40',
+    dropHighlight: 'border-slate-400/60 bg-muted',
     description: 'Bookmarked for tailored application',
   },
   Preparing: {
     accent: 'amber',
     dotClass: 'bg-amber-400',
-    borderGlow: 'hover:border-amber-500/40',
-    dropHighlight: 'border-amber-500/60 bg-amber-950/20',
+    borderGlow: 'hover:border-amber-200',
+    dropHighlight: 'border-amber-200 bg-amber-50',
     description: 'Tailoring resume & verifying evidence',
   },
   Applied: {
     accent: 'cyan',
-    dotClass: 'bg-cyan-400',
-    borderGlow: 'hover:border-cyan-500/40',
-    dropHighlight: 'border-cyan-500/60 bg-cyan-950/20',
-    description: 'Application submitted & outreach sent',
+    dotClass: 'bg-primary',
+    borderGlow: 'hover:border-blue-200',
+    dropHighlight: 'border-blue-200 bg-accent',
+    description: 'Application submitted',
   },
   Interview: {
     accent: 'purple',
     dotClass: 'bg-purple-400',
-    borderGlow: 'hover:border-purple-500/40',
-    dropHighlight: 'border-purple-500/60 bg-purple-950/20',
+    borderGlow: 'hover:border-purple-200',
+    dropHighlight: 'border-purple-200 bg-purple-50',
     description: 'Technical screens & loops active',
   },
   Offer: {
     accent: 'emerald',
     dotClass: 'bg-emerald-400',
-    borderGlow: 'hover:border-emerald-500/40',
-    dropHighlight: 'border-emerald-500/60 bg-emerald-950/20',
-    description: 'Written offer under negotiation',
+    borderGlow: 'hover:border-emerald-200',
+    dropHighlight: 'border-emerald-200 bg-emerald-50',
+    description: 'Offer received',
   },
   Rejected: {
     accent: 'rose',
     dotClass: 'bg-rose-400',
-    borderGlow: 'hover:border-rose-500/40',
-    dropHighlight: 'border-rose-500/60 bg-rose-950/20',
-    description: 'Autopsy & 48h recovery eligible',
+    borderGlow: 'hover:border-rose-200',
+    dropHighlight: 'border-rose-200 bg-rose-50',
+    description: 'Application closed',
   },
 };
 
 const Applications = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [applications, setApplications] = useState([]);
   const [jobs, setJobs] = useState({});
-  const [selectedId, setSelectedId] = useState(null);
-  const [viewMode, setViewMode] = useState('pipeline'); // 'pipeline' | 'list'
+  const [preferredView, setPreferredView] = useState('pipeline');
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState('');
@@ -157,7 +147,6 @@ const Applications = () => {
 
         setApplications(applicationData);
         setJobs(jobsById);
-        setSelectedId(applicationData[0]?.id || null);
       } catch {
         if (active) setError('Applications could not be loaded.');
       } finally {
@@ -171,10 +160,23 @@ const Applications = () => {
     };
   }, []);
 
-  const selectedApplication = useMemo(
-    () => applications.find((application) => application.id === selectedId) || applications[0],
-    [applications, selectedId],
-  );
+  const linkedId = searchParams.get('application');
+  const viewMode = linkedId ? 'list' : preferredView;
+  const selectedApplication = linkedId
+    ? applications.find((application) => application.id === linkedId)
+    : applications[0];
+
+  const selectApplication = (applicationId, replace = false) => {
+    const next = new URLSearchParams(searchParams);
+    if (applicationId) next.set('application', applicationId);
+    else next.delete('application');
+    setSearchParams(next, { replace });
+  };
+
+  const changeView = (view) => {
+    setPreferredView(view);
+    if (view === 'pipeline' && linkedId) selectApplication(null);
+  };
 
   const changeApplicationStatus = async (applicationId, status) => {
     setUpdating(true);
@@ -199,9 +201,12 @@ const Applications = () => {
       await deleteApplication(applicationId);
       const remaining = applications.filter((application) => application.id !== applicationId);
       setApplications(remaining);
-      setSelectedId(remaining[0]?.id || null);
+      if (linkedId === applicationId) {
+        setPreferredView('list');
+        selectApplication(null, true);
+      }
       setPendingDeleteId(null);
-      triggerToast('Application removed from mission deck');
+      triggerToast('Application removed');
     } catch {
       setError('The application could not be deleted.');
     }
@@ -275,8 +280,8 @@ const Applications = () => {
     return (
       <div className="grid min-h-[55vh] place-items-center">
         <div className="flex flex-col items-center gap-3 text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-cyan-400" />
-          <p className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
             Initializing Studio Mission Deck &amp; Telemetry...
           </p>
         </div>
@@ -292,45 +297,45 @@ const Applications = () => {
   return (
     <div className="space-y-6">
       {/* Studio Mission Deck Header */}
-      <header className="flex flex-col justify-between gap-4 border-b border-[#1F2937] pb-6 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-end">
         <div>
           <div className="flex items-center gap-2">
-            <span className="flex h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
-            <p className="text-xs font-mono font-bold uppercase tracking-[0.2em] text-cyan-400">
+            <span className="flex h-2 w-2 rounded-full bg-primary animate-pulse" />
+            <p className="text-xs font-mono font-bold uppercase tracking-[0.2em] text-primary">
               Hero 2 &amp; 4 Mission Deck
             </p>
           </div>
-          <h1 className="mt-2 text-3xl font-black tracking-[-0.04em] text-slate-100 sm:text-4xl flex items-center gap-3">
+          <h1 className="mt-2 text-3xl font-bold tracking-[-0.04em] text-foreground sm:text-4xl flex items-center gap-3">
             Applications Studio
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-            Full-cycle pipeline interrogator with truth-guarded resume defense, pre-mortem gap autopsies, and multi-channel outreach kits.
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+            Track applications, plan follow-ups, and prepare for interviews.
           </p>
         </div>
 
         {/* Telemetry pill & View Switcher */}
         <div className="flex flex-wrap items-center gap-3">
-          <div className="hidden lg:flex items-center gap-3 rounded-2xl bg-[#0F141C] border border-[#1F2937] px-4 py-2 text-xs font-mono">
-            <span className="text-slate-400">Pipeline:</span>
-            <span className="font-bold text-slate-200">{activePipelines} Total</span>
-            <span className="text-slate-600">·</span>
-            <span className="font-bold text-purple-400">{interviewCount} Interviewing</span>
-            <span className="text-slate-600">·</span>
-            <span className="font-bold text-emerald-400">{offerCount} Offers</span>
+          <div className="hidden lg:flex items-center gap-3 rounded-2xl bg-card border border-border px-4 py-2 text-xs font-mono">
+            <span className="text-muted-foreground">Pipeline:</span>
+            <span className="font-bold text-foreground">{activePipelines} Total</span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-bold text-purple-700">{interviewCount} Interviewing</span>
+            <span className="text-muted-foreground">·</span>
+            <span className="font-bold text-emerald-700">{offerCount} Offers</span>
           </div>
 
-          <div className="inline-flex rounded-xl border border-[#1F2937] bg-[#0F141C] p-1">
+          <div className="inline-flex rounded-xl border border-border bg-card p-1">
             <button
               type="button"
-              onClick={() => setViewMode('pipeline')}
+              onClick={() => changeView('pipeline')}
               className={`relative inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                viewMode === 'pipeline' ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                viewMode === 'pipeline' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {viewMode === 'pipeline' && (
                 <MotionDiv
                   layoutId="application-view-pill"
-                  className="absolute inset-0 rounded-lg bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-500/40"
+                  className="absolute inset-0 rounded-lg bg-accent border border-blue-200"
                   transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 28 }}
                 />
               )}
@@ -340,15 +345,15 @@ const Applications = () => {
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('list')}
+              onClick={() => changeView('list')}
               className={`relative inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                viewMode === 'list' ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                viewMode === 'list' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {viewMode === 'list' && (
                 <MotionDiv
                   layoutId="application-view-pill"
-                  className="absolute inset-0 rounded-lg bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-500/40"
+                  className="absolute inset-0 rounded-lg bg-accent border border-blue-200"
                   transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 28 }}
                 />
               )}
@@ -361,13 +366,13 @@ const Applications = () => {
       </header>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-700" />
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError('')}
-            className="ml-auto text-xs text-rose-400 hover:text-rose-200"
+            className="ml-auto text-xs text-rose-700 hover:text-rose-700"
           >
             Dismiss
           </button>
@@ -376,18 +381,18 @@ const Applications = () => {
 
       {/* Main Board View: Pipeline Kanban or Detail List */}
       {applications.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#1F2937] bg-[#0F141C] px-6 py-20 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white/[0.04] border border-white/10 text-slate-400">
+        <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-20 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-muted border border-border text-muted-foreground">
             <BriefcaseBusiness className="h-7 w-7" />
           </div>
-          <h2 className="mt-4 text-base font-bold text-slate-200">No applications saved to your mission deck yet</h2>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-slate-400">
-            Discover roles in the Job Search workspace or add your target tech companies to track technical defense matrices and autopsy recovery.
+          <h2 className="mt-4 text-base font-bold text-foreground">No applications saved to your mission deck yet</h2>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-muted-foreground">
+            Find a role or add a job description to start tracking an application.
           </p>
           <div className="mt-6">
             <Link
               to="/search-jobs"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:brightness-110 shadow-lg shadow-cyan-500/20 transition"
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:brightness-110 shadow-sm  transition"
             >
               Explore Live Tech Jobs <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -409,19 +414,19 @@ const Applications = () => {
                 onDrop={(e) => handleDrop(e, status)}
                 className={cn(
                   'flex min-w-[260px] flex-col rounded-2xl border transition-all duration-200 p-3 min-h-[560px] backdrop-blur-md',
-                  'bg-[#0F141C]/80 border-[#1F2937]',
+                  'bg-card border-border',
                   isTarget && cn('ring-2 ring-cyan-500/40', theme.dropHighlight)
                 )}
               >
                 {/* Stage Header */}
-                <div className="flex items-center justify-between px-2 py-1.5 border-b border-[#1F2937]/70 pb-2.5">
+                <div className="flex items-center justify-between px-2 py-1.5 border-b border-border pb-2.5">
                   <div className="flex items-center gap-2">
                     <span className={cn('h-2 w-2 rounded-full', theme.dotClass)} />
-                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-200">
+                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                       {status}
                     </h3>
                   </div>
-                  <span className="rounded-full bg-white/[0.06] border border-white/10 px-2 py-0.5 text-[11px] font-mono font-bold text-slate-300">
+                  <span className="rounded-full bg-muted border border-border px-2 py-0.5 text-[11px] font-mono font-bold text-foreground">
                     {columnApps.length}
                   </span>
                 </div>
@@ -443,41 +448,41 @@ const Applications = () => {
                             : { y: -2.5, transition: { type: 'spring', stiffness: 450, damping: 25 } }
                         }
                         className={cn(
-                          'group relative rounded-xl border bg-[#171F2C] border-[#283548] p-3.5 shadow-md transition-colors cursor-grab active:cursor-grabbing',
-                          'hover:border-cyan-500/50 hover:shadow-[0_0_20px_-5px_rgba(6,182,212,0.2)]'
+                          'group relative rounded-xl border bg-muted border-border p-3.5 shadow-md transition-colors cursor-grab active:cursor-grabbing',
+                          'hover:border-blue-200 '
                         )}
                       >
                         {/* Title & Company */}
                         <div className="flex items-start justify-between gap-2">
-                          <p className="font-bold text-sm text-slate-100 leading-snug line-clamp-2">
+                          <p className="font-bold text-sm text-foreground leading-snug line-clamp-2">
                             {job.title || 'Saved Engineering Role'}
                           </p>
                         </div>
-                        <p className="mt-1 text-xs font-medium text-slate-400 flex items-center gap-1.5">
+                        <p className="mt-1 text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                           <span>{job.company || 'Company'}</span>
                           {job.location && (
                             <>
-                              <span className="text-slate-600">·</span>
-                              <span className="text-[11px] text-slate-500">{job.location}</span>
+                              <span className="text-muted-foreground">·</span>
+                              <span className="text-[11px] text-muted-foreground">{job.location}</span>
                             </>
                           )}
                         </p>
 
                         {/* Next Action Pill */}
                         {app.next_action && (
-                          <div className="mt-2.5 rounded-lg bg-[#0A0E14] p-2 text-[11px] text-slate-300 border border-[#1F2937] leading-relaxed">
-                            <span className="font-bold text-cyan-400">Next: </span>
+                          <div className="mt-2.5 rounded-lg bg-muted p-2 text-[11px] text-foreground border border-border leading-relaxed">
+                            <span className="font-bold text-primary">Next: </span>
                             {app.next_action}
                           </div>
                         )}
 
                         {/* Studio Action Toolkit */}
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#1F2937]/70">
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-border">
                           {/* Application Pack */}
                           <button
                             type="button"
                             onClick={() => setPackTarget({ job, application: app })}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-white/[0.06] hover:bg-white/[0.1] px-2 py-1 text-[11px] font-bold text-slate-200 transition cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted hover:bg-muted px-2 py-1 text-[11px] font-bold text-foreground transition cursor-pointer"
                             title="1-Click Complete Application Pack (Cover Letter + Resume + Outreach)"
                           >
                             📦 Pack
@@ -487,40 +492,35 @@ const Applications = () => {
                           <button
                             type="button"
                             onClick={() => setOutreachTarget({ job, application: app })}
-                            className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 px-2 py-1 text-[11px] font-bold text-cyan-300 transition cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-accent hover:bg-accent px-2 py-1 text-[11px] font-bold text-primary transition cursor-pointer"
                             title="Multi-Channel Outreach Kit (<300 LinkedIn, <200 Alumni, Cold Email)"
                           >
-                            <Send className="h-3 w-3 text-cyan-400" /> Outreach
+                            <Send className="h-3 w-3 text-primary" /> Outreach
                           </button>
 
-                          {/* Resume Defense Interrogator */}
+                          {/* Interview practice */}
                           <button
                             type="button"
                             onClick={() => setStressTestTarget({ job, application: app })}
-                            className="inline-flex items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 px-2 py-1 text-[11px] font-bold text-purple-300 transition cursor-pointer"
-                            title="Hero 2: Resume Defense Interrogator with Code Grounding"
+                            className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-50 px-2 py-1 text-[11px] font-bold text-purple-700 transition cursor-pointer"
+                            title="Practice interview questions for this application"
                           >
-                            <Shield className="h-3 w-3 text-purple-400" /> Defense
+                            <Shield className="h-3 w-3 text-purple-700" /> Practice
                           </button>
 
-                          {/* Autopsy Drawer */}
+                          {/* Application review */}
                           <button
                             type="button"
                             onClick={() => setAutopsyTarget({ job, application: app })}
                             className={cn(
                               'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer border',
                               app.status === 'Rejected'
-                                ? 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-                                : 'border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+                                ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-50'
+                                : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-50'
                             )}
-                            title={
-                              app.status === 'Rejected'
-                                ? 'Hero 4: Post-Mortem Autopsy & Fatal Blocker Diagnostics'
-                                : 'Hero 4: Pre-Mortem Risk Audit before recruiter screening'
-                            }
+                            title="Compare the resume and job description"
                           >
-                            <span>🔬</span>
-                            {app.status === 'Rejected' ? 'Autopsy' : 'Pre-Mortem'}
+                            Review
                           </button>
 
                           {/* Submitted Resume PDF */}
@@ -528,25 +528,25 @@ const Applications = () => {
                             <button
                               type="button"
                               onClick={() => handleDownloadSubmittedResume(app.resume_version_id)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-white/[0.04] px-2 py-1 text-[11px] font-bold text-slate-300 hover:bg-white/[0.08] transition cursor-pointer"
-                              title="Download submitted Harvard ATS PDF"
+                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                              title="Download linked resume PDF"
                             >
-                              <Download className="h-3 w-3 text-slate-400" /> PDF
+                              <Download className="h-3 w-3 text-muted-foreground" /> PDF
                             </button>
                           )}
                         </div>
 
                         {/* Quick Status Advance Arrows */}
                         {allowedNext.length > 0 && (
-                          <div className="mt-2.5 flex flex-wrap items-center gap-1 pt-2 border-t border-[#1F2937]/50">
-                            <span className="text-[10px] font-mono text-slate-500 mr-0.5">Move:</span>
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1 pt-2 border-t border-border">
+                            <span className="text-[10px] font-mono text-muted-foreground mr-0.5">Move:</span>
                             {allowedNext.map((nextSt) => (
                               <button
                                 key={nextSt}
                                 type="button"
                                 disabled={updating}
                                 onClick={() => changeApplicationStatus(app.id, nextSt)}
-                                className="rounded bg-[#0A0E14] border border-[#1F2937] px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 hover:text-cyan-300 hover:border-cyan-500/40 transition disabled:opacity-50 cursor-pointer"
+                                className="rounded bg-muted border border-border px-1.5 py-0.5 text-[10px] font-mono font-medium text-muted-foreground hover:text-primary hover:border-blue-200 transition disabled:opacity-50 cursor-pointer"
                               >
                                 &rarr; {nextSt}
                               </button>
@@ -559,9 +559,9 @@ const Applications = () => {
 
                   {/* Empty Stage Placeholder */}
                   {columnApps.length === 0 && (
-                    <div className="rounded-xl border border-dashed border-[#1F2937] p-5 text-center text-xs text-slate-500">
+                    <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
                       <p className="font-mono">No jobs in {status.toLowerCase()}</p>
-                      <p className="mt-1 text-[11px] text-slate-600">{theme.description}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">{theme.description}</p>
                     </div>
                   )}
                 </div>
@@ -571,13 +571,13 @@ const Applications = () => {
         </div>
       ) : (
         /* Studio Detail View */
-        <div className="grid min-h-[38rem] overflow-hidden rounded-2xl border border-[#1F2937] bg-[#0F141C] lg:grid-cols-[0.72fr_1.28fr]">
-          <section className="border-b border-[#1F2937] lg:border-b-0 lg:border-r">
-            <div className="border-b border-[#1F2937] px-5 py-4 flex items-center justify-between">
-              <p className="text-sm font-bold text-slate-200">
+        <div className="grid min-h-[38rem] overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-[0.72fr_1.28fr]">
+          <section className="border-b border-border lg:border-b-0 lg:border-r">
+            <div className="border-b border-border px-5 py-4 flex items-center justify-between">
+              <p className="text-sm font-bold text-foreground">
                 {applications.length} Saved {applications.length === 1 ? 'Application' : 'Applications'}
               </p>
-              <span className="text-xs font-mono text-slate-500">Select to inspect</span>
+              <span className="text-xs font-mono text-muted-foreground">Select to inspect</span>
             </div>
             <div className="p-2 space-y-1 overflow-y-auto max-h-[70vh]">
               {applications.map((application) => {
@@ -587,22 +587,23 @@ const Applications = () => {
                   <button
                     key={application.id}
                     type="button"
-                    onClick={() => setSelectedId(application.id)}
+                    onClick={() => selectApplication(application.id)}
+                    aria-current={active ? 'true' : undefined}
                     className={cn(
                       'w-full rounded-xl border p-4 text-left transition-all cursor-pointer',
                       active
-                        ? 'border-cyan-500/50 bg-[#171F2C] shadow-lg shadow-cyan-500/10'
-                        : 'border-transparent bg-transparent hover:bg-white/[0.03]'
+                        ? 'border-blue-200 bg-muted shadow-sm '
+                        : 'border-transparent bg-transparent hover:bg-muted'
                     )}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="font-bold text-sm text-slate-100">{job.title || 'Saved Role'}</p>
-                        <p className="mt-1 text-xs text-slate-400">{job.company || 'Company unavailable'}</p>
+                        <p className="font-bold text-sm text-foreground">{job.title || 'Saved Role'}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{job.company || 'Company unavailable'}</p>
                       </div>
                       <StatusBadge status={application.status} />
                     </div>
-                    <p className="mt-2 text-[11px] font-mono text-slate-500">
+                    <p className="mt-2 text-[11px] font-mono text-muted-foreground">
                       Added {new Date(application.created_at).toLocaleDateString('en-IN')}
                     </p>
                   </button>
@@ -611,7 +612,9 @@ const Applications = () => {
             </div>
           </section>
 
-          <ApplicationDetail
+          {linkedId && !selectedApplication ? (
+            <p className="p-6 text-sm text-muted-foreground" role="status">This application is unavailable. Select another application from the list.</p>
+          ) : <ApplicationDetail
             application={selectedApplication}
             job={jobs[selectedApplication?.job_id] || {}}
             updating={updating}
@@ -625,7 +628,7 @@ const Applications = () => {
             onOpenStressTest={(job, app) => setStressTestTarget({ job, application: app })}
             onOpenAutopsy={(job, app) => setAutopsyTarget({ job, application: app })}
             onDownloadResume={handleDownloadSubmittedResume}
-          />
+          />}
         </div>
       )}
 
@@ -637,9 +640,9 @@ const Applications = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 450, damping: 25 }}
-            className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-[#0F141C] px-4 py-2.5 text-xs font-semibold text-emerald-300 shadow-xl shadow-emerald-500/10 backdrop-blur-md"
+            className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border border-emerald-200 bg-card px-4 py-2.5 text-xs font-semibold text-emerald-700 shadow-sm  backdrop-blur-md"
           >
-            <Check className="h-4 w-4 text-emerald-400 shrink-0" />
+            <Check className="h-4 w-4 text-emerald-700 shrink-0" />
             <span>{toastMessage}</span>
           </MotionDiv>
         )}
@@ -665,20 +668,18 @@ const Applications = () => {
       )}
 
       {stressTestTarget && (
-        <StressTestModal
+        <ApplicationInterviewPractice
           job={stressTestTarget.job}
           application={stressTestTarget.application}
           onClose={() => setStressTestTarget(null)}
-          onToast={triggerToast}
         />
       )}
 
       {autopsyTarget && (
-        <AutopsyDrawer
+        <ApplicationGapReview
           job={autopsyTarget.job}
           application={autopsyTarget.application}
           onClose={() => setAutopsyTarget(null)}
-          onToast={triggerToast}
         />
       )}
     </div>
@@ -707,13 +708,13 @@ const ApplicationDetail = ({
 
   return (
     <article className="p-5 sm:p-7 lg:p-9 space-y-7">
-      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start border-b border-[#1F2937] pb-6">
+      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start border-b border-border pb-6">
         <div>
           <StatusBadge status={application.status} />
-          <h2 className="mt-3 text-2xl font-black tracking-[-0.03em] text-slate-100">
+          <h2 className="mt-3 text-2xl font-bold tracking-[-0.03em] text-foreground">
             {job.title || 'Saved Engineering Position'}
           </h2>
-          <p className="mt-1 font-semibold text-slate-400">
+          <p className="mt-1 font-semibold text-muted-foreground">
             {job.company || 'Company unavailable'}
           </p>
         </div>
@@ -743,9 +744,9 @@ const ApplicationDetail = ({
             size="sm"
             icon={Shield}
             onClick={() => onOpenStressTest(job, application)}
-            title="Stress-Test My Resume against technical interrogation"
+            title="Practice interview questions for this application"
           >
-            Defense
+            Interview practice
           </StudioButton>
 
           <button
@@ -754,21 +755,20 @@ const ApplicationDetail = ({
             className={cn(
               'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer border',
               application.status === 'Rejected'
-                ? 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+                ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-50'
+                : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-50'
             )}
           >
-            <span>🔬</span>
-            {application.status === 'Rejected' ? 'Post-Mortem Autopsy' : 'Pre-Mortem Audit'}
+            Application review
           </button>
 
           {application.resume_version_id && (
             <button
               type="button"
               onClick={() => onDownloadResume(application.resume_version_id)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/[0.08] transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
             >
-              <Download className="h-3.5 w-3.5 text-slate-400" /> Submitted Resume
+              <Download className="h-3.5 w-3.5 text-muted-foreground" /> Submitted Resume
             </button>
           )}
 
@@ -777,7 +777,7 @@ const ApplicationDetail = ({
               href={job.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/[0.08] transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition"
             >
               Job URL <ArrowUpRight className="h-3.5 w-3.5" />
             </a>
@@ -788,14 +788,14 @@ const ApplicationDetail = ({
               <button
                 type="button"
                 onClick={() => onRequestDelete(null)}
-                className="rounded-xl px-3 py-1.5 text-xs font-bold text-slate-400 hover:bg-white/[0.06] cursor-pointer"
+                className="rounded-xl px-3 py-1.5 text-xs font-bold text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => onDelete(application.id)}
-                className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500 cursor-pointer"
+                className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-foreground hover:bg-rose-500 cursor-pointer"
               >
                 Confirm Delete
               </button>
@@ -804,7 +804,7 @@ const ApplicationDetail = ({
             <button
               type="button"
               onClick={() => onRequestDelete(application.id)}
-              className="rounded-xl border border-slate-700 p-2 text-slate-400 hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-400 transition cursor-pointer"
+              className="rounded-xl border border-border p-2 text-muted-foreground hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 transition cursor-pointer"
               aria-label="Delete application"
             >
               <Trash2 className="h-4 w-4" />
@@ -814,8 +814,8 @@ const ApplicationDetail = ({
       </div>
 
       {/* Stage Advance Panel */}
-      <section className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-5">
-        <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
+      <section className="rounded-xl border border-border bg-muted p-5">
+        <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
           Advance Application Milestone
         </h3>
         {availableStatuses.length > 0 ? (
@@ -826,14 +826,14 @@ const ApplicationDetail = ({
                 type="button"
                 onClick={() => onChangeStatus(status)}
                 disabled={updating}
-                className="rounded-lg border border-slate-700 bg-[#0F141C] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 disabled:opacity-50 transition cursor-pointer"
+                className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-blue-200 hover:text-primary disabled:opacity-50 transition cursor-pointer"
               >
                 Move to {status} &rarr;
               </button>
             ))}
           </div>
         ) : (
-          <p className="mt-2 text-xs text-slate-400">This application is in a terminal milestone.</p>
+          <p className="mt-2 text-xs text-muted-foreground">This application is in a terminal milestone.</p>
         )}
       </section>
 
@@ -848,17 +848,17 @@ const ApplicationDetail = ({
       {/* Timeline */}
       <section className="pt-2">
         <div className="flex items-center gap-2">
-          <CalendarDays className="h-4 w-4 text-cyan-400" />
-          <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
+          <CalendarDays className="h-4 w-4 text-primary" />
+          <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
             Pipeline History Timeline
           </h3>
         </div>
-        <div className="mt-4 space-y-4 border-l border-[#1F2937] pl-5">
+        <div className="mt-4 space-y-4 border-l border-border pl-5">
           {(application.timeline || []).slice().reverse().map((event, index) => (
             <div key={`${event.created_at}-${index}`} className="relative">
-              <span className="absolute -left-[1.45rem] top-1.5 h-2 w-2 rounded-full bg-cyan-400 ring-4 ring-cyan-500/20" />
-              <p className="text-sm font-bold text-slate-200">{event.status}</p>
-              <p className="mt-0.5 text-xs text-slate-400 font-mono">
+              <span className="absolute -left-[1.45rem] top-1.5 h-2 w-2 rounded-full bg-primary ring-4 ring-cyan-500/20" />
+              <p className="text-sm font-bold text-foreground">{event.status}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground font-mono">
                 Changed by {event.source === 'user' ? 'you' : event.source} · {new Date(event.created_at).toLocaleString('en-IN')}
               </p>
             </div>
@@ -886,46 +886,46 @@ const ApplicationPlan = ({ application, saving, onSave }) => {
   };
 
   return (
-    <section className="border-t border-[#1F2937] pt-7">
-      <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
+    <section className="border-t border-border pt-7">
+      <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
         Execution Plan &amp; Recruiter Notes
       </h3>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="space-y-1.5 sm:col-span-2">
-          <span className="text-xs font-semibold text-slate-300">Next Action Item</span>
+          <span className="text-xs font-semibold text-foreground">Next Action Item</span>
           <input
             value={nextAction}
             onChange={(event) => setNextAction(event.target.value)}
             placeholder="e.g. Verify GitHub repo proof, complete technical take-home, send alumni follow-up..."
-            className="h-10 w-full rounded-xl border border-[#1F2937] bg-[#080B0F] px-3 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500/60 focus:outline-none"
+            className="h-10 w-full rounded-xl border border-border bg-canvas px-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
         </label>
         <label className="space-y-1.5">
-          <span className="text-xs font-semibold text-slate-300">Submission / Milestone Deadline</span>
+          <span className="text-xs font-semibold text-foreground">Submission / Milestone Deadline</span>
           <input
             type="date"
             value={deadline}
             onChange={(event) => setDeadline(event.target.value)}
-            className="h-10 w-full rounded-xl border border-[#1F2937] bg-[#080B0F] px-3 text-xs text-slate-100 focus:border-cyan-500/60 focus:outline-none"
+            className="h-10 w-full rounded-xl border border-border bg-canvas px-3 text-xs text-foreground focus:border-primary focus:outline-none"
           />
         </label>
         <label className="space-y-1.5">
-          <span className="text-xs font-semibold text-slate-300">Outreach Follow-up Target</span>
+          <span className="text-xs font-semibold text-foreground">Outreach Follow-up Target</span>
           <input
             type="date"
             value={followUp}
             onChange={(event) => setFollowUp(event.target.value)}
-            className="h-10 w-full rounded-xl border border-[#1F2937] bg-[#080B0F] px-3 text-xs text-slate-100 focus:border-cyan-500/60 focus:outline-none"
+            className="h-10 w-full rounded-xl border border-border bg-canvas px-3 text-xs text-foreground focus:border-primary focus:outline-none"
           />
         </label>
         <label className="space-y-1.5 sm:col-span-2">
-          <span className="text-xs font-semibold text-slate-300">Recruiter Context &amp; Interview Questions</span>
+          <span className="text-xs font-semibold text-foreground">Recruiter Context &amp; Interview Questions</span>
           <textarea
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             rows={3}
             placeholder="Recruiter name, referral source, interviewer topics, salary range discussions..."
-            className="w-full rounded-xl border border-[#1F2937] bg-[#080B0F] p-3 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500/60 focus:outline-none"
+            className="w-full rounded-xl border border-border bg-canvas p-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
         </label>
       </div>
@@ -933,7 +933,7 @@ const ApplicationPlan = ({ application, saving, onSave }) => {
         type="button"
         onClick={save}
         disabled={saving}
-        className="mt-3.5 inline-flex items-center gap-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 transition cursor-pointer disabled:opacity-50"
+        className="mt-3.5 inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-primary-foreground transition cursor-pointer disabled:opacity-50"
       >
         {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
         {saving ? 'Saving...' : 'Save Milestone Details'}
@@ -943,966 +943,43 @@ const ApplicationPlan = ({ application, saving, onSave }) => {
 };
 
 /* =========================================================================
-   HERO 4: APPLICATION AUTOPSY & PRE-MORTEM GAP RECOVERY DRAWER
-   ========================================================================= */
-const AutopsyDrawer = ({ job, application, onClose, onToast }) => {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [autopsy, setAutopsy] = useState(null);
-  const [repoUrl, setRepoUrl] = useState('');
-  const [verifyingRepo, setVerifyingRepo] = useState(false);
-  const [verifyResult, setVerifyResult] = useState(null);
-  const [verifyError, setVerifyError] = useState('');
-  const [autopsyMode, setAutopsyMode] = useState(
-    application.status === 'Rejected' ? 'post_mortem' : 'pre_mortem'
-  );
-  const [copiedKey, setCopiedKey] = useState(null);
-
-  const shouldReduceMotion = useReducedMotion();
-
-  useEffect(() => {
-    let active = true;
-    const fetchAutopsy = async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const data = await getApplicationAutopsy(application.id);
-        if (active) {
-          setAutopsy(data);
-          if (data.mode) {
-            setAutopsyMode(data.mode);
-          }
-        }
-      } catch (err) {
-        if (active) setError(err.response?.data?.detail || 'Failed to run application autopsy.');
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    fetchAutopsy();
-    return () => {
-      active = false;
-    };
-  }, [application.id]);
-
-  const handleVerifyRepo = async () => {
-    if (!repoUrl.trim()) return;
-    setVerifyingRepo(true);
-    setVerifyError('');
-    setVerifyResult(null);
-
-    try {
-      const skillToVerify = autopsy?.missing_skill || 'docker';
-      const result = await verifyGitHubRepo(repoUrl.trim(), skillToVerify);
-      setVerifyResult(result);
-      if (result.verified) {
-        onToast?.('GitHub repository verified! Evidence cleared.');
-      }
-    } catch (err) {
-      setVerifyError(err.response?.data?.detail || 'GitHub repo inspection failed.');
-    } finally {
-      setVerifyingRepo(false);
-    }
-  };
-
-  const copyToClipboard = (text, key) => {
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(text);
-    }
-    setCopiedKey(key);
-    onToast?.('Copied to clipboard');
-    setTimeout(() => setCopiedKey(null), 2000);
-  };
-
-  const isPreMortem = autopsyMode === 'pre_mortem';
-  const severity = autopsy?.severity || (isPreMortem ? 'HIGH' : 'CRITICAL');
-
-  return (
-    <StudioMotionDrawer
-      isOpen={true}
-      onClose={onClose}
-      side="right"
-      size="xl"
-      className="bg-[#0F141C] border-l border-[#1F2937]"
-    >
-      <div className="space-y-6 pb-8">
-        {/* Drawer Header with Title & Mode Switcher */}
-        <div className="flex flex-col gap-4 border-b border-[#1F2937] pb-5">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span
-                className={cn(
-                  'grid h-10 w-10 place-items-center rounded-xl text-lg border',
-                  isPreMortem
-                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                    : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                )}
-              >
-                🔬
-              </span>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-black text-slate-100">
-                    {isPreMortem ? 'Pre-Mortem Risk Audit' : 'Application Autopsy & Gap Recovery'}
-                  </h2>
-                  <span
-                    className={cn(
-                      'rounded-full px-2.5 py-0.5 text-[10px] font-mono font-bold border uppercase tracking-wider',
-                      isPreMortem
-                        ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-                        : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
-                    )}
-                  >
-                    {isPreMortem ? 'Pre-Mortem' : 'Post-Mortem'}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 font-medium">
-                  {job.title || 'Engineering Role'} · {job.company || 'Company'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.06] hover:text-slate-200 cursor-pointer"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          {/* Interactive Pre-Mortem vs Post-Mortem Toggle with layoutId Pill */}
-          <div className="inline-flex self-start items-center gap-1 rounded-xl bg-[#080B0F] border border-[#1F2937] p-1">
-            <button
-              type="button"
-              onClick={() => setAutopsyMode('pre_mortem')}
-              className={cn(
-                'relative px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors select-none',
-                isPreMortem ? 'text-amber-300 font-bold' : 'text-slate-400 hover:text-slate-200'
-              )}
-            >
-              {isPreMortem && (
-                <MotionDiv
-                  layoutId="autopsy-mode-pill"
-                  className="absolute inset-0 rounded-lg bg-amber-500/20 border border-amber-500/40 shadow-sm"
-                  transition={
-                    shouldReduceMotion
-                      ? { duration: 0 }
-                      : { type: 'spring', stiffness: 380, damping: 28 }
-                  }
-                />
-              )}
-              <span className="relative z-10 flex items-center gap-1.5">
-                <span>🔮</span> Pre-Mortem Risk Audit
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setAutopsyMode('post_mortem')}
-              className={cn(
-                'relative px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors select-none',
-                !isPreMortem ? 'text-rose-300 font-bold' : 'text-slate-400 hover:text-slate-200'
-              )}
-            >
-              {!isPreMortem && (
-                <MotionDiv
-                  layoutId="autopsy-mode-pill"
-                  className="absolute inset-0 rounded-lg bg-rose-500/20 border border-rose-500/40 shadow-sm"
-                  transition={
-                    shouldReduceMotion
-                      ? { duration: 0 }
-                      : { type: 'spring', stiffness: 380, damping: 28 }
-                  }
-                />
-              )}
-              <span className="relative z-10 flex items-center gap-1.5">
-                <span>🔬</span> Post-Mortem Autopsy
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="grid min-h-[35vh] place-items-center">
-            <div className="text-center">
-              <Loader2 className={cn('mx-auto h-8 w-8 animate-spin', isPreMortem ? 'text-amber-400' : 'text-rose-400')} />
-              <p className="mt-3 text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
-                {isPreMortem
-                  ? 'Executing pre-mortem qualification audit against JD requirements...'
-                  : 'Diagnosing root-cause fatal blockers and ATS keyword thresholds...'}
-              </p>
-            </div>
-          </div>
-        ) : error ? (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300">
-            {error}
-          </div>
-        ) : autopsy && (
-          <div className="space-y-6">
-            {/* Fatal Blocker / Disqualifier Banner */}
-            <div
-              className={cn(
-                'rounded-2xl border p-4.5 shadow-md',
-                isPreMortem
-                  ? 'border-amber-500/40 bg-amber-950/20 shadow-amber-500/5'
-                  : 'border-rose-500/40 bg-rose-950/20 shadow-rose-500/5'
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <div className={cn('flex items-center gap-2', isPreMortem ? 'text-amber-300' : 'text-rose-300')}>
-                  <ShieldAlert className="h-5 w-5 shrink-0" />
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider">
-                    {isPreMortem ? 'Impending Risk Discovered' : 'Fatal Blocker Diagnosed'}
-                  </h3>
-                </div>
-                <span
-                  className={cn(
-                    'rounded-full px-2.5 py-0.5 text-[10px] font-mono font-black uppercase tracking-wider border',
-                    severity === 'CRITICAL'
-                      ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
-                      : 'border-amber-500/50 bg-amber-500/20 text-amber-200'
-                  )}
-                >
-                  {severity}
-                </span>
-              </div>
-              <p className={cn('mt-2.5 text-sm font-bold leading-snug', isPreMortem ? 'text-amber-100' : 'text-rose-100')}>
-                {autopsy.fatal_blocker}
-              </p>
-              <p className={cn('mt-1.5 text-xs leading-relaxed', isPreMortem ? 'text-amber-300/80' : 'text-rose-300/80')}>
-                {autopsy.why_it_disqualified}
-              </p>
-            </div>
-
-            {/* 48-Hour Recovery Sprint Card & Growth Bridge Button */}
-            <div className="rounded-2xl border border-[#1F2937] bg-[#171F2C] p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5" /> 48-Hour Growth Sprint Blueprint
-                </span>
-                <span className="rounded-full bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-0.5 text-xs font-mono font-bold text-cyan-300">
-                  ⏱️ {autopsy.recovery_time_hours || 48}h Recovery Cycle
-                </span>
-              </div>
-
-              <div>
-                <h4 className="text-base font-bold text-slate-100">
-                  {autopsy.recommended_blueprint?.title || 'Targeted Technical Blueprint'}
-                </h4>
-                <p className="mt-1 text-xs text-slate-400">
-                  {autopsy.recommended_blueprint?.description ||
-                    'Build and push production-ready evidence to permanently clear this gap from ATS and interviewer filters.'}
-                </p>
-              </div>
-
-              {/* Actionable Fix Steps */}
-              <div className="rounded-xl bg-[#0A0E14] border border-[#1F2937] p-3.5 space-y-2">
-                <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                  3-Step Recovery Sequence:
-                </p>
-                <div className="space-y-1.5 text-xs text-slate-300">
-                  {(autopsy.actionable_fix_steps || []).map((step, idx) => (
-                    <div key={idx} className="flex items-start gap-2">
-                      <span className="text-cyan-400 font-mono font-bold">•</span>
-                      <span>{step}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 48-Hour Growth Bridge Button */}
-              <div className="pt-2">
-                <Link
-                  to={autopsy.recommended_blueprint?.growth_url || `/growth?skill=${autopsy.missing_skill || ''}`}
-                  onClick={onClose}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-3 text-xs font-bold text-slate-950 hover:brightness-110 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
-                >
-                  Launch 48-Hour Sprint in Growth Studio ➔
-                </Link>
-              </div>
-            </div>
-
-            {/* In-Drawer Live GitHub Repository Verification Console */}
-            <div className="rounded-2xl border border-[#1F2937] bg-[#171F2C] p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Github className="h-4 w-4 text-slate-200" />
-                  <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-200">
-                    Live GitHub Evidence Verifier
-                  </h4>
-                </div>
-                {autopsy.missing_skill && (
-                  <span className="rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-[11px] font-mono font-semibold uppercase text-cyan-300">
-                    Target: {autopsy.missing_skill}
-                  </span>
-                )}
-              </div>
-
-              <p className="text-xs text-slate-400">
-                Paste your public GitHub repository URL to execute real AST scanning, commit audit, and synthesize an authenticated STAR resume bullet.
-              </p>
-
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="url"
-                  value={repoUrl}
-                  onChange={(e) => setRepoUrl(e.target.value)}
-                  placeholder="https://github.com/username/repository"
-                  className="flex-1 rounded-xl border border-[#1F2937] bg-[#080B0F] px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500/60 focus:outline-none font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={handleVerifyRepo}
-                  disabled={verifyingRepo || !repoUrl.trim()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 px-4 py-2.5 text-xs font-bold text-slate-950 disabled:opacity-50 transition cursor-pointer shrink-0"
-                >
-                  {verifyingRepo ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Verifying AST...
-                    </>
-                  ) : (
-                    <>
-                      <Terminal className="h-3.5 w-3.5" /> Verify Repository
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Terminal Console Output */}
-              <div className="overflow-hidden rounded-xl border border-[#1F2937] bg-[#05070A] shadow-inner font-mono text-xs">
-                {/* Terminal Title Bar */}
-                <div className="flex items-center justify-between border-b border-[#1F2937] bg-[#0A0E14] px-3.5 py-2">
-                  <div className="flex items-center gap-2">
-                    <div className="flex gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
-                      <span className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
-                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-                    </div>
-                    <span className="text-[11px] text-slate-400">
-                      bash — proof-verifier:~/evidence/github
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-slate-500">Live AST Engine</span>
-                </div>
-
-                {/* Terminal Content Body */}
-                <div className="p-4 space-y-2 text-slate-300 leading-relaxed min-h-[140px]">
-                  <div className="text-slate-500">
-                    $ git verify-repo --target={autopsy.missing_skill || 'skill'} --url={repoUrl || 'https://github.com/...'}
-                  </div>
-
-                  {verifyingRepo && (
-                    <div className="space-y-1 text-cyan-300">
-                      <p>&gt; [1/4] Connecting to GitHub repository tree...</p>
-                      <p>&gt; [2/4] Parsing AST signatures for evidence of '{autopsy.missing_skill || 'skill'}'...</p>
-                      <p>&gt; [3/4] Validating commit lineage and test suite harness...</p>
-                      <p className="animate-pulse">&gt; [4/4] Evaluating production readiness gates... ▌</p>
-                    </div>
-                  )}
-
-                  {!verifyingRepo && !verifyResult && !verifyError && (
-                    <div className="text-slate-500 italic">
-                      # Ready for inspection. Paste public repo and run scan to eliminate gap.
-                    </div>
-                  )}
-
-                  {verifyError && (
-                    <div className="rounded-lg bg-rose-950/30 border border-rose-500/30 p-2.5 text-rose-300">
-                      ✖ Error: {verifyError}
-                    </div>
-                  )}
-
-                  {verifyResult && (
-                    <div className="space-y-2.5">
-                      <div className={cn(
-                        'flex items-center gap-2 font-bold',
-                        verifyResult.verified ? 'text-emerald-400' : 'text-rose-400'
-                      )}>
-                        {verifyResult.verified ? (
-                          <>
-                            <ShieldCheck className="h-4 w-4" />
-                            <span>✔ REPO VERIFIED: Authentic {autopsy.missing_skill?.toUpperCase() || 'Skill'} Proof Confirmed!</span>
-                          </>
-                        ) : (
-                          <>
-                            <ShieldAlert className="h-4 w-4" />
-                            <span>✖ GATES FAILED: Verification criteria not met.</span>
-                          </>
-                        )}
-                      </div>
-
-                      {verifyResult.reasons && verifyResult.reasons.length > 0 && (
-                        <div className="space-y-1 pl-1 text-[11px] text-slate-400">
-                          {verifyResult.reasons.map((r, i) => (
-                            <div key={i} className="flex items-start gap-1.5">
-                              <span className={verifyResult.verified ? 'text-emerald-400' : 'text-rose-400'}>
-                                {verifyResult.verified ? '[PASS]' : '[FAIL]'}
-                              </span>
-                              <span>{r}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {verifyResult.generated_bullet && (
-                        <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
-                              <Sparkles className="h-3 w-3" /> STAR Resume Bullet Ready for Insertion:
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => copyToClipboard(verifyResult.generated_bullet, 'terminal-star')}
-                              className="inline-flex items-center gap-1 rounded bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/30 transition cursor-pointer"
-                            >
-                              {copiedKey === 'terminal-star' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                              {copiedKey === 'terminal-star' ? 'Copied' : 'Copy Bullet'}
-                            </button>
-                          </div>
-                          <p className="text-xs text-slate-200 font-sans italic">
-                            &ldquo;{verifyResult.generated_bullet}&rdquo;
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </StudioMotionDrawer>
-  );
-};
-
-/* =========================================================================
-   HERO 2: RESUME DEFENSE INTERROGATION MODAL
-   ========================================================================= */
-const VULNERABILITY_BADGES = {
-  'High Risk': {
-    badgeClass: 'bg-rose-500/10 text-rose-300 border-rose-500/30 shadow-[0_0_12px_rgba(244,63,94,0.25)]',
-    dotClass: 'bg-rose-400 animate-ping',
-    baseDot: 'bg-rose-400',
-    label: 'High Risk',
-  },
-  'Medium Risk': {
-    badgeClass: 'bg-amber-500/10 text-amber-300 border-amber-500/30 shadow-[0_0_12px_rgba(245,158,11,0.25)]',
-    dotClass: 'bg-amber-400 animate-ping',
-    baseDot: 'bg-amber-400',
-    label: 'Medium Risk',
-  },
-  'Rock Solid': {
-    badgeClass: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.25)]',
-    dotClass: 'bg-emerald-400 animate-ping',
-    baseDot: 'bg-emerald-400',
-    label: 'Rock Solid',
-  },
-};
-
-const StressTestModal = ({ job, application, onClose, onToast }) => {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [matrix, setMatrix] = useState(null);
-  const [copiedKey, setCopiedKey] = useState(null);
-  const [expandedCode, setExpandedCode] = useState({});
-  const [readinessScores, setReadinessScores] = useState({});
-
-  useEffect(() => {
-    let active = true;
-    const fetchMatrix = async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const data = await getResumeDefenseStressTest(application.id);
-        if (active) setMatrix(data);
-      } catch (err) {
-        if (active) setError(err.response?.data?.detail || 'Failed to generate resume defense stress test.');
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    fetchMatrix();
-    return () => {
-      active = false;
-    };
-  }, [application.id]);
-
-  const copyText = (text, key, label = 'Copied') => {
-    if (!text) return;
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(text);
-    }
-    setCopiedKey(key);
-    onToast?.(label);
-    setTimeout(() => setCopiedKey(null), 2000);
-  };
-
-  const toggleCode = (index) => {
-    setExpandedCode((prev) => ({
-      ...prev,
-      [index]: !prev[index],
-    }));
-  };
-
-  const setPracticeScore = (index, score) => {
-    setReadinessScores((prev) => {
-      const current = prev[index];
-      const updated = current === score ? null : score;
-      if (updated) {
-        const labels = {
-          need_practice: 'Flagged for practice drills',
-          prepared: 'Marked as prepared',
-          ironclad: 'Defense rated ironclad',
-        };
-        onToast?.(labels[updated] || 'Scored');
-      }
-      return {
-        ...prev,
-        [index]: updated,
-      };
-    });
-  };
-
-  const readinessSummary = useMemo(() => {
-    const counts = { need_practice: 0, prepared: 0, ironclad: 0 };
-    Object.values(readinessScores).forEach((val) => {
-      if (counts[val] !== undefined) counts[val] += 1;
-    });
-    return counts;
-  }, [readinessScores]);
-
-  const confidenceScore = matrix?.defense_confidence_score ?? 85;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-[#0F141C] border border-[#1F2937] p-6 shadow-2xl text-slate-100">
-        {/* Modal Header */}
-        <div className="flex items-start justify-between border-b border-[#1F2937] pb-5">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-purple-500/10 border border-purple-500/30 text-lg">
-              🛡️
-            </span>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h2 className="text-xl font-black text-slate-100">Resume Defense Interrogator</h2>
-                <span
-                  className={cn(
-                    'rounded-full px-2.5 py-0.5 text-xs font-mono font-bold border',
-                    confidenceScore >= 80
-                      ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                      : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-                  )}
-                >
-                  {confidenceScore}% Defense Confidence
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 font-medium">
-                {job.title || 'Role'} · {job.company || matrix?.company || 'Target Company'} ·{' '}
-                <span className="font-semibold text-purple-300 font-mono">
-                  {matrix?.interrogation_level || 'Aggressive Technical Screen'}
-                </span>
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.06] hover:text-slate-200 cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="grid min-h-[35vh] place-items-center">
-            <div className="text-center">
-              <Loader2 className="mx-auto h-8 w-8 animate-spin text-purple-400" />
-              <p className="mt-3 text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
-                Stress-testing candidate resume claims against technical hiring bar...
-              </p>
-            </div>
-          </div>
-        ) : error ? (
-          <div className="mt-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300">
-            {error}
-          </div>
-        ) : matrix && (
-          <div className="mt-5 space-y-5">
-            {/* Telemetry Radar Bar & Practice Summary */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1F2937] bg-[#171F2C] p-4 text-xs text-slate-300">
-              <div className="max-w-md">
-                <p className="font-bold text-slate-100 flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-purple-400" /> Grounded Technical Drill-Down Interrogation
-                </p>
-                <p className="mt-0.5 text-slate-400 text-[11px] leading-relaxed">
-                  Senior engineering interviewers probe every bullet point. Review claim vulnerability ratings, test intents, and self-score your practice readiness.
-                </p>
-              </div>
-
-              {/* Interactive Practice Radar Score Tally */}
-              <div className="flex items-center gap-2 rounded-lg border border-[#1F2937] bg-[#0A0E14] px-3 py-2">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                  Readiness:
-                </span>
-                <span className="inline-flex items-center gap-1 rounded bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-300">
-                  😟 {readinessSummary.need_practice}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                  😐 {readinessSummary.prepared}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                  🛡️ {readinessSummary.ironclad}
-                </span>
-              </div>
-            </div>
-
-            {/* Drill-Down Questions List */}
-            <div className="space-y-4">
-              {(matrix.drill_down_questions || []).map((item, index) => {
-                const rating = item.vulnerability_rating || 'Medium Risk';
-                const badge = VULNERABILITY_BADGES[rating] || VULNERABILITY_BADGES['Medium Risk'];
-                const isCodeOpen = expandedCode[index];
-                const userScore = readinessScores[index];
-
-                return (
-                  <div
-                    key={index}
-                    className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-4.5 shadow-sm space-y-3.5 transition hover:border-slate-700"
-                  >
-                    {/* Claim Badge & Vulnerability Indicator */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-md bg-[#0A0E14] border border-[#1F2937] px-2 py-0.5 text-[10px] font-mono font-bold text-cyan-300 uppercase">
-                          Claim {index + 1}
-                        </span>
-                        <span className="text-[11px] font-semibold text-slate-400">
-                          Technical Screen Probe
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-sm select-none',
-                            badge.badgeClass
-                          )}
-                          title={`Claim Vulnerability Level: ${rating}`}
-                        >
-                          <span className="relative flex h-1.5 w-1.5">
-                            <span className={cn('absolute inline-flex h-full w-full rounded-full opacity-75', badge.dotClass)} />
-                            <span className={cn('relative inline-flex rounded-full h-1.5 w-1.5', badge.baseDot)} />
-                          </span>
-                          {rating}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Resume Quoted Claim */}
-                    <blockquote className="rounded-lg border-l-2 border-purple-400 bg-[#0A0E14] py-2 px-3 text-xs italic text-slate-300">
-                      &ldquo;{item.claim}&rdquo;
-                    </blockquote>
-
-                    {/* Interviewer Drill-Down Question */}
-                    <div>
-                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-purple-400">
-                        Interviewer Drill-Down Question
-                      </p>
-                      <p className="mt-1 text-sm font-bold text-slate-100 leading-snug">
-                        {item.question}
-                      </p>
-                    </div>
-
-                    {/* What Interviewer Tests */}
-                    <div className="rounded-lg border border-[#1F2937] bg-[#0A0E14] p-3 text-xs text-slate-300">
-                      <span className="font-bold text-purple-300 font-mono">Test Intent: </span>
-                      {item.what_interviewer_tests}
-                    </div>
-
-                    {/* Candidate Defense Blueprint */}
-                    <div className="rounded-xl border border-[#1F2937] bg-[#0F141C] p-3.5 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                          <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-                          Candidate Architectural Defense Blueprint
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => copyText(item.candidate_defense_blueprint, `${index}-blueprint`, 'Defense blueprint copied')}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-white/[0.04] px-2 py-1 text-[11px] font-bold text-slate-300 hover:bg-white/[0.08] transition cursor-pointer"
-                        >
-                          {copiedKey === `${index}-blueprint` ? (
-                            <>
-                              <Check className="h-3 w-3 text-emerald-400" /> Copied
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3 w-3 text-slate-400" /> Copy Defense
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <p className="text-xs leading-relaxed text-slate-300 bg-[#0A0E14] p-3 rounded-lg border border-[#1F2937] font-sans">
-                        {item.candidate_defense_blueprint}
-                      </p>
-                    </div>
-
-                    {/* Model Spoken Answer (STAR Technique) */}
-                    {item.model_interview_answer && (
-                      <div className="rounded-xl border border-sky-500/20 bg-sky-950/15 p-3.5 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-                            <span>🎙️</span> Model Spoken Answer (STAR Technique)
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => copyText(item.model_interview_answer, `${index}-answer`, 'Spoken answer copied')}
-                            className="inline-flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[11px] font-bold text-sky-300 hover:bg-sky-500/20 transition cursor-pointer"
-                          >
-                            {copiedKey === `${index}-answer` ? (
-                              <>
-                                <Check className="h-3 w-3 text-emerald-400" /> Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3 text-sky-400" /> Copy Answer
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <p className="text-xs leading-relaxed text-slate-200 italic bg-[#0A0E14] p-3 rounded-lg border border-[#1F2937] font-sans">
-                          &ldquo;{item.model_interview_answer}&rdquo;
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Syntax-Highlighted Code Defense Block */}
-                    {item.code_defense_snippet && (
-                      <div className="space-y-2">
-                        <button
-                          type="button"
-                          onClick={() => toggleCode(index)}
-                          className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
-                        >
-                          <Code2 className="h-3.5 w-3.5 text-cyan-400" />
-                          <span>{isCodeOpen ? 'Hide Production Code Defense' : '💻 Inspect Production Code Defense'}</span>
-                          {isCodeOpen ? (
-                            <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-                          )}
-                        </button>
-
-                        {isCodeOpen && (
-                          <div className="overflow-hidden rounded-xl border border-[#1F2937] bg-[#05070A] shadow-md">
-                            <div className="flex items-center justify-between border-b border-[#1F2937] bg-[#0A0E14] px-3.5 py-2">
-                              <div className="flex items-center gap-2">
-                                <div className="flex gap-1.5">
-                                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
-                                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
-                                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-                                </div>
-                                <span className="text-[11px] font-mono text-slate-400">
-                                  Production Code Defense Blueprint
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => copyText(item.code_defense_snippet, `${index}-code`, 'Code defense snippet copied')}
-                                className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#171F2C] px-2.5 py-1 text-[10px] font-mono font-bold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
-                              >
-                                {copiedKey === `${index}-code` ? (
-                                  <>
-                                    <Check className="h-3 w-3 text-emerald-400" /> Copied Code
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="h-3 w-3 text-slate-400" /> Copy Code
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                            <div className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
-                              <SyntaxHighlightedCode code={item.code_defense_snippet} />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Interactive Practice Self-Scoring Buttons */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1F2937] pt-3">
-                      <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                        Practice Self-Scoring:
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPracticeScore(index, 'need_practice')}
-                          className={cn(
-                            'rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer border',
-                            userScore === 'need_practice'
-                              ? 'border-rose-500/50 bg-rose-500/20 text-rose-300 ring-2 ring-rose-500/30 shadow-sm'
-                              : 'border-slate-700 bg-[#0A0E14] text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
-                          )}
-                        >
-                          [ 😟 Need Practice ]
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPracticeScore(index, 'prepared')}
-                          className={cn(
-                            'rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer border',
-                            userScore === 'prepared'
-                              ? 'border-amber-500/50 bg-amber-500/20 text-amber-300 ring-2 ring-amber-500/30 shadow-sm'
-                              : 'border-slate-700 bg-[#0A0E14] text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
-                          )}
-                        >
-                          [ 😐 Prepared ]
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPracticeScore(index, 'ironclad')}
-                          className={cn(
-                            'rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer border',
-                            userScore === 'ironclad'
-                              ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300 ring-2 ring-emerald-500/30 shadow-sm'
-                              : 'border-slate-700 bg-[#0A0E14] text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
-                          )}
-                        >
-                          [ 🛡️ Ironclad ]
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-/* Syntax Highlighting for Code Defense Snippets */
-const SyntaxHighlightedCode = ({ code = '' }) => {
-  const lines = useMemo(() => code.split('\n'), [code]);
-
-  return (
-    <div className="table w-full border-collapse">
-      {lines.map((line, lineIdx) => {
-        const trimmed = line.trim();
-        const isComment = trimmed.startsWith('#') || trimmed.startsWith('--') || trimmed.startsWith('//');
-
-        if (isComment) {
-          return (
-            <div key={lineIdx} className="table-row">
-              <span className="table-cell select-none pr-4 text-right text-slate-600 font-mono text-xs w-8">
-                {lineIdx + 1}
-              </span>
-              <span className="table-cell font-mono text-xs text-slate-500 italic whitespace-pre">
-                {line}
-              </span>
-            </div>
-          );
-        }
-
-        // Tokenize code lines into keywords, strings, numbers, and identifiers
-        const tokenRegex = /(".*?"|'.*?'|\b(?:FROM|WORKDIR|RUN|COPY|USER|EXPOSE|ENTRYPOINT|AS|EXPLAIN|ANALYZE|BUFFERS|TIMING|FORMAT|TEXT|SELECT|JOIN|ON|WHERE|AND|OR|ORDER|BY|DESC|ASC|LIMIT|CREATE|INDEX|CONCURRENTLY|IF|NOT|EXISTS|INCLUDE|def|class|import|from|return|async|await|with|yield|try|except|for|in|if|else|elif|True|False|None|const|let|var|function)\b|\b\d+\b|[^\s"'\w]+|\s+|\w+)/g;
-        const tokens = line.match(tokenRegex) || [line];
-
-        return (
-          <div key={lineIdx} className="table-row">
-            <span className="table-cell select-none pr-4 text-right text-slate-600 font-mono text-xs w-8">
-              {lineIdx + 1}
-            </span>
-            <span className="table-cell font-mono text-xs whitespace-pre">
-              {tokens.map((token, tokIdx) => {
-                if (/^(".*"|'.*')$/.test(token)) {
-                  return <span key={tokIdx} className="text-emerald-400">{token}</span>;
-                }
-                if (/^\b(?:FROM|WORKDIR|RUN|COPY|USER|EXPOSE|ENTRYPOINT|AS|EXPLAIN|ANALYZE|BUFFERS|TIMING|FORMAT|TEXT|SELECT|JOIN|ON|WHERE|AND|OR|ORDER|BY|DESC|ASC|LIMIT|CREATE|INDEX|CONCURRENTLY|IF|NOT|EXISTS|INCLUDE|def|class|import|from|return|async|await|with|yield|try|except|for|in|if|else|elif|True|False|None|const|let|var|function)\b$/.test(token)) {
-                  return <span key={tokIdx} className="text-cyan-400 font-semibold">{token}</span>;
-                }
-                if (/^\d+$/.test(token)) {
-                  return <span key={tokIdx} className="text-amber-400">{token}</span>;
-                }
-                if (/^[A-Z_][A-Z0-9_]*$/.test(token) && token.length > 2) {
-                  return <span key={tokIdx} className="text-purple-300">{token}</span>;
-                }
-                return <span key={tokIdx} className="text-slate-200">{token}</span>;
-              })}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-};
-
-/* =========================================================================
    MULTI-CHANNEL OUTREACH PACK MODAL
    ========================================================================= */
 const OutreachModal = ({ job, onClose, onToast }) => {
   const [recruiterName, setRecruiterName] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [packageData, setPackageData] = useState(null);
   const [copiedKey, setCopiedKey] = useState(null);
   const [activeTab, setActiveTab] = useState('linkedin');
 
   const shouldReduceMotion = useReducedMotion();
 
-  const fetchOutreach = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await generateOutreach({
-        job_title: job.title || 'Software Engineer',
-        company_name: job.company || 'Company',
-        key_skills: job.skills || ['Python', 'FastAPI'],
-        recruiter_name: recruiterName.trim() || null,
-      });
-
-      // Construct Alumni Casual Note for the 3rd channel if missing
-      const candidateName = 'Candidate';
-      const topSkill = (job.skills && job.skills[0]) || 'software engineering';
-      const alumniNote = `Hi! Saw your work at ${job.company || 'the team'}. Fellow engineer working in ${topSkill} - would love to connect briefly and say hello! Best, ${candidateName}`;
-
-      setPackageData({
-        ...data,
-        alumni_note: alumniNote,
-        alumni_char_count: alumniNote.length,
-      });
-    } catch {
-      // Fallback generator
-      const linkedinNote = generateClientOutreachNote({
-        jobTitle: job.title,
-        company: job.company,
-        keySkill: (job.skills && job.skills[0]) || 'software engineering',
-        recruiterName,
-      });
-      const topSkill = (job.skills && job.skills[0]) || 'software engineering';
-      const alumniNote = `Hi! Saw your work at ${job.company || 'the team'}. Fellow engineer working in ${topSkill} - would love to connect briefly and say hello! Best, Candidate`;
-
-      setPackageData({
-        linkedin_note: linkedinNote,
-        linkedin_char_count: linkedinNote.length,
-        alumni_note: alumniNote,
-        alumni_char_count: alumniNote.length,
-        cold_email: {
-          subject: `Application: ${job.title || 'Software Engineer'} - Engineering Inquiry`,
-          body: `Hi ${recruiterName.trim() || 'Hiring Team'},\n\nI recently applied for the ${job.title || 'Software Engineer'} role at ${job.company || 'Company'}. As an aspiring software engineer with hands-on project experience in ${topSkill}, I would love to learn more about your team's engineering goals.\n\nThank you,\nCandidate`,
-        },
-        follow_up_note: `Hi ${recruiterName.trim() || 'there'}, following up on my application for ${job.title} at ${job.company}. Excited about the role and would love to connect!`,
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [job.company, job.skills, job.title, recruiterName]);
+  const [error, setError] = useState('');
+  const [submittedName, setSubmittedName] = useState('');
+  const [requestId, setRequestId] = useState(0);
 
   useEffect(() => {
-    fetchOutreach();
-  }, [fetchOutreach]);
+    let active = true;
+    generateOutreach({
+      job_title: job.title || '',
+      company_name: job.company || '',
+      recruiter_name: submittedName || null,
+    }).then((data) => {
+      if (active) setPackageData(data);
+    }).catch(() => {
+      if (active) setError('Could not load outreach drafts. Try again.');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [job.title, job.company, submittedName, requestId]);
+
+  const fetchOutreach = () => {
+    setLoading(true);
+    setError('');
+    setSubmittedName(recruiterName.trim());
+    setRequestId((value) => value + 1);
+  };
 
   const copyToClipboard = (text, key, label) => {
     if (navigator?.clipboard?.writeText) {
@@ -1920,17 +997,17 @@ const OutreachModal = ({ job, onClose, onToast }) => {
     : '';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[#0F141C] border border-[#1F2937] p-6 shadow-2xl text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-md p-4">
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-card border border-border p-6 shadow-sm text-foreground">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#1F2937] pb-4">
+        <div className="flex items-center justify-between border-b border-border pb-4">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-lg">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent border border-blue-200 text-lg">
               ✉️
             </span>
             <div>
-              <h2 className="text-lg font-black text-slate-100">Multi-Channel Outreach Pack</h2>
-              <p className="text-xs text-slate-400 font-medium">
+              <h2 className="text-lg font-bold text-foreground">Multi-Channel Outreach Pack</h2>
+              <p className="text-xs text-muted-foreground font-medium">
                 {job.title} · {job.company}
               </p>
             </div>
@@ -1938,7 +1015,7 @@ const OutreachModal = ({ job, onClose, onToast }) => {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.06] hover:text-slate-200 cursor-pointer"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -1951,34 +1028,35 @@ const OutreachModal = ({ job, onClose, onToast }) => {
             placeholder="Recruiter's Name (optional, e.g. Sarah Connor)"
             value={recruiterName}
             onChange={(e) => setRecruiterName(e.target.value)}
-            className="flex-1 rounded-xl border border-[#1F2937] bg-[#080B0F] px-3.5 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500/60 focus:outline-none"
+            className="flex-1 rounded-xl border border-border bg-canvas px-3.5 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
           <button
             type="button"
             onClick={fetchOutreach}
             disabled={loading}
-            className="rounded-xl bg-cyan-500 hover:bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50 transition cursor-pointer"
+            className="rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-primary-foreground disabled:opacity-50 transition cursor-pointer"
           >
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Personalize'}
           </button>
         </div>
 
+        {error && <p className="mt-3 text-sm text-rose-700" role="alert">{error}</p>}
         {packageData && (
           <div className="mt-5 space-y-5">
             {/* Studio Tab Switcher with layoutId Indicator */}
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#080B0F] border border-[#1F2937] p-1">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-canvas border border-border p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('linkedin')}
                 className={cn(
                   'relative px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
-                  activeTab === 'linkedin' ? 'text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+                  activeTab === 'linkedin' ? 'text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 {activeTab === 'linkedin' && (
                   <MotionDiv
                     layoutId="outreach-channel-tab"
-                    className="absolute inset-0 rounded-lg bg-emerald-500/20 border border-emerald-500/40"
+                    className="absolute inset-0 rounded-lg bg-emerald-50 border border-emerald-200"
                     transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 28 }}
                   />
                 )}
@@ -1992,13 +1070,13 @@ const OutreachModal = ({ job, onClose, onToast }) => {
                 onClick={() => setActiveTab('alumni')}
                 className={cn(
                   'relative px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
-                  activeTab === 'alumni' ? 'text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+                  activeTab === 'alumni' ? 'text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 {activeTab === 'alumni' && (
                   <MotionDiv
                     layoutId="outreach-channel-tab"
-                    className="absolute inset-0 rounded-lg bg-indigo-500/20 border border-indigo-500/40"
+                    className="absolute inset-0 rounded-lg bg-indigo-50 border border-indigo-200"
                     transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 28 }}
                   />
                 )}
@@ -2012,13 +1090,13 @@ const OutreachModal = ({ job, onClose, onToast }) => {
                 onClick={() => setActiveTab('cold_email')}
                 className={cn(
                   'relative px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
-                  activeTab === 'cold_email' ? 'text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+                  activeTab === 'cold_email' ? 'text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 {activeTab === 'cold_email' && (
                   <MotionDiv
                     layoutId="outreach-channel-tab"
-                    className="absolute inset-0 rounded-lg bg-cyan-500/20 border border-cyan-500/40"
+                    className="absolute inset-0 rounded-lg bg-accent border border-blue-200"
                     transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 28 }}
                   />
                 )}
@@ -2030,9 +1108,9 @@ const OutreachModal = ({ job, onClose, onToast }) => {
 
             {/* TAB 1: LinkedIn Note */}
             {activeTab === 'linkedin' && (
-              <div className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-4.5 space-y-3">
+              <div className="rounded-xl border border-border bg-muted p-4.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-300">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                     LinkedIn Connection Request
                   </span>
                   <div className="flex items-center gap-2">
@@ -2040,19 +1118,19 @@ const OutreachModal = ({ job, onClose, onToast }) => {
                       className={cn(
                         'rounded-full px-2.5 py-0.5 text-xs font-mono font-bold border',
                         linkedinLength <= 300
-                          ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                          : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
                       )}
                     >
                       {linkedinLength} / 300 chars
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400">
+                    <span className="text-[11px] font-mono text-muted-foreground">
                       {300 - linkedinLength >= 0 ? `${300 - linkedinLength} left` : `${linkedinLength - 300} over limit`}
                     </span>
                   </div>
                 </div>
 
-                <p className="text-xs leading-relaxed text-slate-200 bg-[#0A0E14] p-3.5 rounded-xl border border-[#1F2937] font-mono">
+                <p className="text-xs leading-relaxed text-foreground bg-muted p-3.5 rounded-xl border border-border font-mono">
                   {packageData.linkedin_note}
                 </p>
 
@@ -2060,9 +1138,9 @@ const OutreachModal = ({ job, onClose, onToast }) => {
                   <button
                     type="button"
                     onClick={() => copyToClipboard(packageData.linkedin_note, 'linkedin', 'Copied LinkedIn note to clipboard!')}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-3.5 py-2 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
                   >
-                    {copiedKey === 'linkedin' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-slate-400" />}
+                    {copiedKey === 'linkedin' ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5 text-muted-foreground" />}
                     {copiedKey === 'linkedin' ? 'Copied to Clipboard' : 'Copy LinkedIn Note'}
                   </button>
                 </div>
@@ -2071,9 +1149,9 @@ const OutreachModal = ({ job, onClose, onToast }) => {
 
             {/* TAB 2: Alumni Note */}
             {activeTab === 'alumni' && (
-              <div className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-4.5 space-y-3">
+              <div className="rounded-xl border border-border bg-muted p-4.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-300">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                     Alumni &amp; Peer Warm Opener
                   </span>
                   <div className="flex items-center gap-2">
@@ -2081,19 +1159,19 @@ const OutreachModal = ({ job, onClose, onToast }) => {
                       className={cn(
                         'rounded-full px-2.5 py-0.5 text-xs font-mono font-bold border',
                         alumniLength <= 200
-                          ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30'
-                          : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
                       )}
                     >
                       {alumniLength} / 200 chars
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400">
+                    <span className="text-[11px] font-mono text-muted-foreground">
                       {200 - alumniLength >= 0 ? `${200 - alumniLength} left` : `${alumniLength - 200} over limit`}
                     </span>
                   </div>
                 </div>
 
-                <p className="text-xs leading-relaxed text-slate-200 bg-[#0A0E14] p-3.5 rounded-xl border border-[#1F2937] font-mono">
+                <p className="text-xs leading-relaxed text-foreground bg-muted p-3.5 rounded-xl border border-border font-mono">
                   {packageData.alumni_note}
                 </p>
 
@@ -2101,9 +1179,9 @@ const OutreachModal = ({ job, onClose, onToast }) => {
                   <button
                     type="button"
                     onClick={() => copyToClipboard(packageData.alumni_note, 'alumni', 'Copied Alumni note to clipboard!')}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-3.5 py-2 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
                   >
-                    {copiedKey === 'alumni' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-slate-400" />}
+                    {copiedKey === 'alumni' ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5 text-muted-foreground" />}
                     {copiedKey === 'alumni' ? 'Copied to Clipboard' : 'Copy Alumni Opener'}
                   </button>
                 </div>
@@ -2112,29 +1190,29 @@ const OutreachModal = ({ job, onClose, onToast }) => {
 
             {/* TAB 3: Cold Email Pitch */}
             {activeTab === 'cold_email' && (
-              <div className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-4.5 space-y-3">
+              <div className="rounded-xl border border-border bg-muted p-4.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-300">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
                     Cold Email / InMail Pitch
                   </span>
                   <button
                     type="button"
                     onClick={() => copyToClipboard(emailFullText, 'email_full', 'Copied full email pitch!')}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-accent px-3 py-1.5 text-xs font-bold text-primary hover:bg-accent transition cursor-pointer"
                   >
-                    {copiedKey === 'email_full' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedKey === 'email_full' ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
                     {copiedKey === 'email_full' ? 'Copied Full Email' : 'Copy Full Email'}
                   </button>
                 </div>
 
-                <div className="rounded-lg bg-[#0A0E14] border border-[#1F2937] p-3 text-xs space-y-1">
-                  <p className="text-slate-400 font-mono">
-                    <span className="text-slate-500 font-bold uppercase">Subject:</span>{' '}
-                    <span className="text-slate-100">{packageData.cold_email.subject}</span>
+                <div className="rounded-lg bg-muted border border-border p-3 text-xs space-y-1">
+                  <p className="text-muted-foreground font-mono">
+                    <span className="text-muted-foreground font-bold uppercase">Subject:</span>{' '}
+                    <span className="text-foreground">{packageData.cold_email.subject}</span>
                   </p>
                 </div>
 
-                <pre className="whitespace-pre-wrap rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3.5 font-sans text-xs leading-relaxed text-slate-200">
+                <pre className="whitespace-pre-wrap rounded-xl border border-border bg-muted p-3.5 font-sans text-xs leading-relaxed text-foreground">
                   {packageData.cold_email.body}
                 </pre>
               </div>
@@ -2169,9 +1247,10 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
       setLoading(true);
       setError('');
       try {
-        const [profile, resumes] = await Promise.all([
+        const [profile, resumes, versions] = await Promise.all([
           getCandidateProfile().catch(() => ({})),
-          getAllResumes().catch(() => []),
+          getAllResumes(),
+          application?.resume_version_id ? getResumeVersions(application.resume_id) : [],
         ]);
 
         if (!active) return;
@@ -2180,7 +1259,11 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
         const matchedResume = targetResumeId
           ? resumes.find((r) => r.id === targetResumeId)
           : resumes[0];
-        const effectiveResume = matchedResume?.raw_text || resumes[0]?.raw_text || '';
+        const linkedVersion = versions.find((version) => version.id === application?.resume_version_id);
+        if (application?.resume_version_id && !linkedVersion?.content) {
+          throw new Error('The linked resume version is unavailable.');
+        }
+        const effectiveResume = linkedVersion?.content || matchedResume?.raw_text || '';
         const name = (profile?.full_name || '').trim() ||
           (effectiveResume ? effectiveResume.trim().split('\n')[0].replace(/[^a-zA-Z\s.-]/g, '').trim() : '') ||
           'Candidate';
@@ -2201,7 +1284,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
         }
       } catch (err) {
         if (active) {
-          setError(err.response?.data?.detail || 'Failed to assemble application pack.');
+          setError(err.response?.data?.detail || err.message || 'Failed to assemble application pack.');
         }
       } finally {
         if (active) {
@@ -2215,7 +1298,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
     return () => {
       active = false;
     };
-  }, [job, application?.resume_id]);
+  }, [job, application?.resume_id, application?.resume_version_id]);
 
   const copyToClipboard = (text, key, label) => {
     if (navigator?.clipboard?.writeText) {
@@ -2229,13 +1312,9 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
   const handleDownloadPdf = async () => {
     setDownloadingPdf(true);
     try {
-      const fallbackText = `${candidateName} | Software Engineer\n\nTECHNICAL SKILLS\nPython, FastAPI, React, Docker, PostgreSQL, Redis, TypeScript, AWS, Git\n\nEXPERIENCE\nSoftware Engineer\n- Engineered modular backend services with high test coverage and low latency.\n- Optimized data pipelines and deployed containerized services.`;
-      const textToExport = resumeText.trim() ? resumeText : fallbackText;
-
-      const fileBlob = await exportPdfDirect({
-        resume_text: textToExport,
-        candidate_name: candidateName,
-      });
+      const fileBlob = application?.resume_version_id
+        ? await downloadResumeVersion(application.resume_version_id)
+        : await exportPdfDirect({ resume_text: resumeText, candidate_name: candidateName });
 
       const url = window.URL.createObjectURL(fileBlob);
       const link = document.createElement('a');
@@ -2273,22 +1352,22 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
   const alumniLength = (packData?.alumni_casual_note || '').length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-[#0F141C] border border-[#1F2937] p-6 shadow-2xl text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-md p-4">
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-card border border-border p-6 shadow-sm text-foreground">
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-[#1F2937] pb-4">
+        <div className="flex items-start justify-between border-b border-border pb-4">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-lg">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent border border-blue-200 text-lg">
               📦
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-black text-slate-100">1-Click Application Pack</h2>
-                <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-mono font-bold text-emerald-300">
-                  Ready to Submit
+                <h2 className="text-xl font-bold text-foreground">Application drafts</h2>
+                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-mono font-bold text-emerald-700">
+                  Review before sharing
                 </span>
               </div>
-              <p className="text-xs text-slate-400 font-medium">
+              <p className="text-xs text-muted-foreground font-medium">
                 {job?.title || 'Engineering Role'} · {job?.company || 'Target Company'}
               </p>
             </div>
@@ -2296,7 +1375,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.06] hover:text-slate-200 cursor-pointer"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -2305,34 +1384,34 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
         {loading ? (
           <div className="grid min-h-[40vh] place-items-center">
             <div className="text-center">
-              <Loader2 className="mx-auto h-8 w-8 animate-spin text-cyan-400" />
-              <p className="mt-3 text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
-                Generating truth-guarded cover letter, outreach &amp; screening answers...
+              <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
+              <p className="mt-3 text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
+                Generating truth-guarded cover letter, outreach &amp; screening prompts...
               </p>
             </div>
           </div>
         ) : error ? (
-          <div className="mt-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300">
+          <div className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
             {error}
           </div>
         ) : packData && (
           <div className="mt-5 space-y-6">
             {/* Top Bar: 1-Click Harvard ATS PDF */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-[#1F2937] bg-[#171F2C] p-4">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-border bg-muted p-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-cyan-400" />
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-primary" />
                   Harvard ATS-Formatted Resume
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   Single-column standard ATS template optimized for screening software.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleDownloadPdf}
-                disabled={downloadingPdf}
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 px-4 py-2.5 text-xs font-bold text-slate-950 transition disabled:opacity-50 shrink-0 cursor-pointer"
+                disabled={downloadingPdf || !resumeText.trim()}
+                className="inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2.5 text-xs font-bold text-primary-foreground transition disabled:opacity-50 shrink-0 cursor-pointer"
               >
                 {downloadingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                 {downloadingPdf ? 'Generating PDF...' : 'Download Harvard ATS PDF'}
@@ -2340,14 +1419,14 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
             </div>
 
             {/* Tailored Cover Letter */}
-            <div className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-5 shadow-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1F2937] pb-3">
+            <div className="rounded-xl border border-border bg-muted p-5 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-cyan-400" />
+                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-primary" />
                     Truth-Guarded Tailored Cover Letter
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     3-paragraph letter grounded exclusively in your verified technical skills.
                   </p>
                 </div>
@@ -2355,53 +1434,53 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                   <button
                     type="button"
                     onClick={() => copyToClipboard(packData.cover_letter_text, 'cover_letter', 'Copied cover letter')}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
                   >
-                    {copiedKey === 'cover_letter' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-slate-400" />}
+                    {copiedKey === 'cover_letter' ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5 text-muted-foreground" />}
                     {copiedKey === 'cover_letter' ? 'Copied Letter' : 'Copy Letter'}
                   </button>
                   <button
                     type="button"
                     onClick={handleDownloadCoverLetter}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
                   >
-                    <Download className="h-3.5 w-3.5 text-slate-400" />
+                    <Download className="h-3.5 w-3.5 text-muted-foreground" />
                     Download .txt
                   </button>
                 </div>
               </div>
-              <pre className="mt-4 whitespace-pre-wrap rounded-xl border border-[#1F2937] bg-[#0A0E14] p-4 font-sans text-xs leading-relaxed text-slate-200">
+              <pre className="mt-4 whitespace-pre-wrap rounded-xl border border-border bg-muted p-4 font-sans text-xs leading-relaxed text-foreground">
                 {packData.cover_letter_text}
               </pre>
             </div>
 
             {/* Multi-Channel Outreach Toolkit */}
-            <div className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-5 shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1F2937] pb-3">
+            <div className="rounded-xl border border-border bg-muted p-5 shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                    <Send className="h-4 w-4 text-cyan-400" />
+                  <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                    <Send className="h-4 w-4 text-primary" />
                     Multi-Channel Outreach Toolkit
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     High-conversion outreach tailored for each networking and recruiting channel.
                   </p>
                 </div>
 
                 {/* Tab Switcher */}
-                <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#080B0F] border border-[#1F2937] p-1">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-canvas border border-border p-1">
                   <button
                     type="button"
                     onClick={() => setOutreachTab('linkedin')}
                     className={cn(
                       'relative px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
-                      outreachTab === 'linkedin' ? 'text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+                      outreachTab === 'linkedin' ? 'text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'
                     )}
                   >
                     {outreachTab === 'linkedin' && (
                       <MotionDiv
                         layoutId="pack-outreach-tab"
-                        className="absolute inset-0 rounded-lg bg-emerald-500/20 border border-emerald-500/40"
+                        className="absolute inset-0 rounded-lg bg-emerald-50 border border-emerald-200"
                         transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 28 }}
                       />
                     )}
@@ -2415,13 +1494,13 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                     onClick={() => setOutreachTab('alumni')}
                     className={cn(
                       'relative px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
-                      outreachTab === 'alumni' ? 'text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+                      outreachTab === 'alumni' ? 'text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'
                     )}
                   >
                     {outreachTab === 'alumni' && (
                       <MotionDiv
                         layoutId="pack-outreach-tab"
-                        className="absolute inset-0 rounded-lg bg-indigo-500/20 border border-indigo-500/40"
+                        className="absolute inset-0 rounded-lg bg-indigo-50 border border-indigo-200"
                         transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 28 }}
                       />
                     )}
@@ -2435,13 +1514,13 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                     onClick={() => setOutreachTab('cold_email')}
                     className={cn(
                       'relative px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors',
-                      outreachTab === 'cold_email' ? 'text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+                      outreachTab === 'cold_email' ? 'text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'
                     )}
                   >
                     {outreachTab === 'cold_email' && (
                       <MotionDiv
                         layoutId="pack-outreach-tab"
-                        className="absolute inset-0 rounded-lg bg-cyan-500/20 border border-cyan-500/40"
+                        className="absolute inset-0 rounded-lg bg-accent border border-blue-200"
                         transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 28 }}
                       />
                     )}
@@ -2456,7 +1535,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
               {outreachTab === 'linkedin' && (
                 <div className="space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="text-xs font-mono text-slate-400">
+                    <span className="text-xs font-mono text-muted-foreground">
                       Standard LinkedIn connection invitation limit
                     </span>
                     <div className="flex items-center gap-2">
@@ -2464,8 +1543,8 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                         className={cn(
                           'rounded-full px-2.5 py-0.5 text-xs font-mono font-bold border',
                           linkedinLength <= 300
-                            ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                            : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
                         )}
                       >
                         {linkedinLength} / 300 chars
@@ -2473,14 +1552,14 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                       <button
                         type="button"
                         onClick={() => copyToClipboard(packData.outreach_note_300, 'pack-linkedin', 'Copied LinkedIn note')}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
                       >
-                        {copiedKey === 'pack-linkedin' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-slate-400" />}
+                        {copiedKey === 'pack-linkedin' ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5 text-muted-foreground" />}
                         {copiedKey === 'pack-linkedin' ? 'Copied Note' : 'Copy Note'}
                       </button>
                     </div>
                   </div>
-                  <p className="rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3.5 font-mono text-xs leading-relaxed text-slate-200">
+                  <p className="rounded-xl border border-border bg-muted p-3.5 font-mono text-xs leading-relaxed text-foreground">
                     {packData.outreach_note_300}
                   </p>
                 </div>
@@ -2490,7 +1569,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
               {outreachTab === 'alumni' && (
                 <div className="space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="text-xs font-mono text-slate-400">
+                    <span className="text-xs font-mono text-muted-foreground">
                       Low-friction mutual alumni or peer conversation starter
                     </span>
                     <div className="flex items-center gap-2">
@@ -2498,8 +1577,8 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                         className={cn(
                           'rounded-full px-2.5 py-0.5 text-xs font-mono font-bold border',
                           alumniLength <= 200
-                            ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30'
-                            : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
                         )}
                       >
                         {alumniLength} / 200 chars
@@ -2507,14 +1586,14 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                       <button
                         type="button"
                         onClick={() => copyToClipboard(packData.alumni_casual_note, 'pack-alumni', 'Copied Alumni note')}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/[0.08] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
                       >
-                        {copiedKey === 'pack-alumni' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-slate-400" />}
+                        {copiedKey === 'pack-alumni' ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5 text-muted-foreground" />}
                         {copiedKey === 'pack-alumni' ? 'Copied Note' : 'Copy Note'}
                       </button>
                     </div>
                   </div>
-                  <p className="rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3.5 font-mono text-xs leading-relaxed text-slate-200">
+                  <p className="rounded-xl border border-border bg-muted p-3.5 font-mono text-xs leading-relaxed text-foreground">
                     {packData.alumni_casual_note}
                   </p>
                 </div>
@@ -2524,7 +1603,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
               {outreachTab === 'cold_email' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono text-slate-400">
+                    <span className="text-xs font-mono text-muted-foreground">
                       Full pitch with subject line and 2 focused paragraphs
                     </span>
                     <button
@@ -2533,31 +1612,31 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                         const full = `Subject: ${packData.cold_email_pitch?.subject || ''}\n\n${packData.cold_email_pitch?.body || ''}`;
                         copyToClipboard(full, 'pack-cold_email_full', 'Copied full email pitch');
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-500/20 transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-accent px-3 py-1.5 text-xs font-bold text-primary hover:bg-accent transition cursor-pointer"
                     >
-                      {copiedKey === 'pack-cold_email_full' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedKey === 'pack-cold_email_full' ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
                       {copiedKey === 'pack-cold_email_full' ? 'Copied Full Email' : 'Copy Full Email'}
                     </button>
                   </div>
 
                   {/* Subject Line */}
-                  <div className="rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3">
-                    <p className="text-[11px] font-mono text-slate-400 mb-1">Subject Line:</p>
-                    <p className="font-mono text-xs font-semibold text-slate-100">
+                  <div className="rounded-xl border border-border bg-muted p-3">
+                    <p className="text-[11px] font-mono text-muted-foreground mb-1">Subject Line:</p>
+                    <p className="font-mono text-xs font-semibold text-foreground">
                       {packData.cold_email_pitch?.subject}
                     </p>
                   </div>
 
                   {/* Body */}
-                  <pre className="whitespace-pre-wrap rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3.5 font-sans text-xs leading-relaxed text-slate-200">
+                  <pre className="whitespace-pre-wrap rounded-xl border border-border bg-muted p-3.5 font-sans text-xs leading-relaxed text-foreground">
                     {packData.cold_email_pitch?.body}
                   </pre>
                 </div>
               )}
             </div>
 
-            {/* Screening Answers Drawer */}
-            <div className="rounded-xl border border-[#1F2937] bg-[#171F2C] p-5 shadow-xs">
+            {/* Screening Prompts Drawer */}
+            <div className="rounded-xl border border-border bg-muted p-5 shadow-xs">
               <button
                 type="button"
                 onClick={() => setScreeningDrawerOpen(!screeningDrawerOpen)}
@@ -2565,49 +1644,49 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
               >
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-slate-100">
+                    <h3 className="text-sm font-bold text-foreground">
                       High-Frequency ATS Screening Questions &amp; Answers
                     </h3>
-                    <span className="rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-0.5 text-xs font-mono font-bold text-slate-300">
+                    <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-mono font-bold text-foreground">
                       {packData.screening_answers?.length || 0} Questions
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     Grounded answers tailored to your tech stack for 1-click ATS application form pasting.
                   </p>
                 </div>
                 {screeningDrawerOpen ? (
-                  <ChevronUp className="h-5 w-5 text-slate-400" />
+                  <ChevronUp className="h-5 w-5 text-muted-foreground" />
                 ) : (
-                  <ChevronDown className="h-5 w-5 text-slate-400" />
+                  <ChevronDown className="h-5 w-5 text-muted-foreground" />
                 )}
               </button>
 
               {screeningDrawerOpen && (
-                <div className="mt-4 space-y-3 pt-3 border-t border-[#1F2937]">
+                <div className="mt-4 space-y-3 pt-3 border-t border-border">
                   {(packData.screening_answers || []).map((item, index) => (
-                    <div key={index} className="rounded-xl border border-[#1F2937] bg-[#0A0E14] p-3.5 space-y-2">
+                    <div key={index} className="rounded-xl border border-border bg-muted p-3.5 space-y-2">
                       <div className="flex items-start justify-between gap-3">
-                        <p className="text-xs font-bold text-slate-200">
+                        <p className="text-xs font-bold text-foreground">
                           {item.question}
                         </p>
                         <button
                           type="button"
-                          onClick={() => copyToClipboard(item.answer, `screen-${index}`, 'Copied screening answer')}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-white/[0.04] px-2 py-1 text-[11px] font-bold text-slate-300 hover:bg-white/[0.08] transition shrink-0 cursor-pointer"
+                          onClick={() => copyToClipboard(item.answer, `screen-${index}`, 'Copied screening prompt')}
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition shrink-0 cursor-pointer"
                         >
                           {copiedKey === `screen-${index}` ? (
                             <>
-                              <Check className="h-3 w-3 text-emerald-400" /> Copied
+                              <Check className="h-3 w-3 text-emerald-700" /> Copied
                             </>
                           ) : (
                             <>
-                              <Copy className="h-3 w-3 text-slate-400" /> Copy Answer
+                              <Copy className="h-3 w-3 text-muted-foreground" /> Copy Answer
                             </>
                           )}
                         </button>
                       </div>
-                      <p className="text-xs leading-relaxed text-slate-300 bg-[#0F141C] p-2.5 rounded-lg border border-[#1F2937]">
+                      <p className="text-xs leading-relaxed text-foreground bg-card p-2.5 rounded-lg border border-border">
                         {item.answer}
                       </p>
                     </div>
@@ -2630,7 +1709,7 @@ const StatusBadge = ({ status }) => {
     <span
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-mono font-bold select-none',
-        'bg-white/[0.06] border-white/10 text-slate-200'
+        'bg-muted border-border text-foreground'
       )}
     >
       <span className={cn('h-1.5 w-1.5 rounded-full', theme.dotClass)} />
