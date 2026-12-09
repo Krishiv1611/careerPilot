@@ -1,6 +1,6 @@
+from config import get_settings
 import json
 import logging
-import os
 import re
 import urllib.request
 import urllib.error
@@ -60,7 +60,7 @@ def tailor_resume_with_ai(
     original_skills, _ = extractor.extract_skills(resume_text)
 
     # 1. Attempt Gemini LLM call if API key configured and reachable
-    api_key = os.getenv("GOOGLE_API_KEY")
+    api_key = get_settings().google_api_key
     if api_key and not _is_unsupported_claim_request(instruction, original_skills):
         llm_result = _call_gemini_tailor(resume_text, instruction, job_description, api_key)
         if llm_result:

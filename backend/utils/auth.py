@@ -5,11 +5,11 @@ from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
-import os
+from config import get_settings
 from services.auth_security_service import validate_secret_key
 
 # Configuration
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY = get_settings().secret_key
 if not SECRET_KEY:
     raise ValueError("SECRET_KEY environment variable is required.")
 SECRET_KEY = validate_secret_key(SECRET_KEY)

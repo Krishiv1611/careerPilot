@@ -1,4 +1,4 @@
-import os
+from config import get_settings
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -11,11 +11,12 @@ DEFAULT_MCP_URL = "https://api.githubcopilot.com/mcp/"
 
 
 def github_mcp_configured():
+    settings = get_settings()
     required_values = (
-        os.getenv("GITHUB_APP_ID"),
-        os.getenv("GITHUB_APP_SLUG"),
-        os.getenv("GITHUB_APP_PRIVATE_KEY"),
-        os.getenv("SECRET_KEY"),
+        settings.github_app_id,
+        settings.github_app_slug,
+        settings.github_app_private_key,
+        settings.secret_key,
     )
     return all(required_values)
 
@@ -26,12 +27,12 @@ def build_installation_url(user_id):
 
     state = _create_state(user_id)
     query = urlencode({"state": state})
-    return f"https://github.com/apps/{os.environ['GITHUB_APP_SLUG']}/installations/new?{query}"
+    return f"https://github.com/apps/{get_settings().github_app_slug}/installations/new?{query}"
 
 
 def read_installation_state(state):
     try:
-        payload = jwt.decode(state, os.environ["SECRET_KEY"], algorithms=["HS256"])
+        payload = jwt.decode(state, get_settings().secret_key or "", algorithms=["HS256"])
     except (JWTError, KeyError) as error:
         raise ValueError("The GitHub connection request has expired.") from error
 
@@ -117,7 +118,7 @@ async def _call_mcp_tool(token, tool_name, arguments):
     }
     async with httpx.AsyncClient(headers=headers, timeout=30) as http_client:
         async with streamable_http_client(
-            os.getenv("GITHUB_MCP_URL", DEFAULT_MCP_URL),
+            get_settings().github_mcp_url or DEFAULT_MCP_URL,
             http_client=http_client,
         ) as streams:
             read_stream, write_stream = streams[0], streams[1]
@@ -150,19 +151,19 @@ def _create_state(user_id):
             "iat": now,
             "exp": now + timedelta(minutes=15),
         },
-        os.environ["SECRET_KEY"],
+        get_settings().secret_key,
         algorithm="HS256",
     )
 
 
 def _app_headers():
     now = datetime.now(timezone.utc)
-    private_key = os.environ["GITHUB_APP_PRIVATE_KEY"].replace("\\n", "\n")
+    private_key = (get_settings().github_app_private_key or "").replace("\\n", "\n")
     app_token = jwt.encode(
         {
             "iat": now - timedelta(seconds=30),
             "exp": now + timedelta(minutes=9),
-            "iss": os.environ["GITHUB_APP_ID"],
+            "iss": get_settings().github_app_id,
         },
         private_key,
         algorithm="RS256",

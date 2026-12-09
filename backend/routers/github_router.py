@@ -1,4 +1,3 @@
-import os
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -26,6 +25,8 @@ from services.github_evidence_service import build_github_resume_proposal
 from services.resume_diff_service import build_line_changes
 from utils.auth import get_current_user
 
+
+from config import get_settings
 
 router = APIRouter(prefix="/github", tags=["GitHub evidence"])
 
@@ -90,7 +91,7 @@ def github_callback(
     connection.account_login = installation.get("account", {}).get("login")
     db.commit()
 
-    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    frontend_url = get_settings().frontend_url
     return RedirectResponse(f"{frontend_url}/profile/tailor?github=connected")
 
 

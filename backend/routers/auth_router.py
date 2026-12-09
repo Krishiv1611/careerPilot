@@ -1,4 +1,3 @@
-import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
@@ -11,10 +10,12 @@ from models.user_model import User
 from utils.auth import get_password_hash, verify_password, create_access_token, get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
 from services.auth_security_service import LoginThrottle, validate_password
 
+from config import get_settings
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 login_throttle = LoginThrottle(
-    max_attempts=int(os.getenv("AUTH_LOGIN_MAX_ATTEMPTS", "5")),
-    window_seconds=int(os.getenv("AUTH_LOGIN_WINDOW_SECONDS", "300")),
+    max_attempts=get_settings().auth_login_max_attempts,
+    window_seconds=get_settings().auth_login_window_seconds,
 )
 
 # --- Schemas ---
@@ -82,8 +83,9 @@ def login(
     access_token = create_access_token(
         data={"sub": user.email}, expires_delta=access_token_expires
     )
-    cookie_secure = os.getenv("COOKIE_SECURE", "false").lower() == "true"
-    cookie_same_site = os.getenv("COOKIE_SAMESITE", "lax").lower()
+    settings = get_settings()
+    cookie_secure = settings.cookie_secure
+    cookie_same_site = settings.cookie_samesite
     response.set_cookie(
         key="careerpilot_session",
         value=access_token,

@@ -1,5 +1,5 @@
+from config import get_settings
 import logging
-import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -477,7 +477,7 @@ def run_job_search(role, location=None, employment_type=None, providers=None):
 
 
 def search_serpapi(query):
-    api_key = (os.getenv("SERPAPI_API_KEY") or "").strip()
+    api_key = get_settings().serpapi_api_key or ""
     if not api_key:
         return [], "SerpAPI is not configured on the server."
 
@@ -504,7 +504,7 @@ def search_serpapi(query):
 
 
 def search_tavily(query):
-    api_key = (os.getenv("TAVILY_API_KEY") or "").strip() or (os.getenv("TAVILY_SEARCH_API_KEY") or "").strip()
+    api_key = get_settings().tavily_api_key or ""
     if not api_key:
         return [], "Tavily is not configured on the server."
 
