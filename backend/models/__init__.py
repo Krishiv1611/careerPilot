@@ -9,3 +9,4 @@ from .match_model import MatchResult
 from .candidate_profile_model import CandidateProfile
 from .user_job_model import UserJob
 from .growth_priority_model import GrowthPriority
+from .usage_model import UsageEvent

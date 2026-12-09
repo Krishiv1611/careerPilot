@@ -13,7 +13,10 @@ from typing import Callable, Literal
 import httpx
 from fastapi import HTTPException
 
+from sqlalchemy.orm import Session
+
 from config import Settings, get_settings
+from services import usage
 
 
 logger = logging.getLogger(__name__)
@@ -75,11 +78,24 @@ def generate_json(
     settings: Settings | None = None,
     transport: httpx.BaseTransport | None = None,
     recorder: Callable[..., None] | None = None,
+    db: Session | None = None,
 ) -> LLMResult:
+    """Call Gemini for a JSON object. With `db` and `user_id`, enforce the daily
+    quota first and meter the call in usage_events."""
     settings = settings or get_settings()
-    record = recorder or _noop_recorder
     if not settings.google_api_key or not settings.gemini_model:
         raise LLMUnavailable("no_key", "GOOGLE_API_KEY or GEMINI_MODEL is not configured")
+    record = recorder or _noop_recorder
+    if db is not None and user_id is not None:
+        try:
+            usage.check_quota(db, user_id=user_id, provider=usage.GEMINI, settings=settings)
+        except usage.QuotaExceeded as error:
+            raise LLMUnavailable("quota", str(error)) from error
+        if recorder is None:
+            def record(**event):
+                usage.record(db, user_id=event["user_id"], provider=usage.GEMINI,
+                             feature=event["feature"], status=event["status"],
+                             input_tokens=event["input_tokens"], output_tokens=event["output_tokens"])
 
     model = settings.gemini_model
     payload = {
@@ -132,12 +148,12 @@ def generate_json(
     if not isinstance(data, dict):
         raise fail("invalid_output", "model output is not a JSON object")
 
-    usage = body.get("usageMetadata") or {}
+    usage_meta = body.get("usageMetadata") or {}
     result = LLMResult(
         data=data,
         model=model,
-        input_tokens=int(usage.get("promptTokenCount") or 0),
-        output_tokens=int(usage.get("candidatesTokenCount") or 0),
+        input_tokens=int(usage_meta.get("promptTokenCount") or 0),
+        output_tokens=int(usage_meta.get("candidatesTokenCount") or 0),
     )
     record(user_id=user_id, feature=feature, model=model, status="ok",
            input_tokens=result.input_tokens, output_tokens=result.output_tokens)

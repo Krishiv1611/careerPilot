@@ -1,7 +1,7 @@
 from uuid import uuid4
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ from agents.career_supervisor import run_career_workflow
 from models.database import get_db
 from models.job_model import Job
 from models.user_model import User
+from services import usage
 from services.job_reality_service import audit_job_reality
 from services.user_job_service import MANUAL_JOB_SOURCE, set_user_job_state
 from utils.auth import get_current_user
@@ -29,6 +30,16 @@ def search_jobs(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    try:
+        usage.check_quota(db, user_id=current_user.id, provider=usage.SEARCH)
+    except usage.QuotaExceeded as error:
+        retry_after = max(1, int((error.resets_at - datetime.now(timezone.utc)).total_seconds()))
+        raise HTTPException(
+            status_code=429,
+            detail=f"Search limit reached ({error.limit} per hour). Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        ) from error
+    usage.record(db, user_id=current_user.id, provider=usage.SEARCH, feature="discovery")
     workflow_result = run_career_workflow({
         "task": "discover_jobs",
         "role": request.query,

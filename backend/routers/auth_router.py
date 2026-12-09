@@ -11,6 +11,7 @@ from utils.auth import get_password_hash, verify_password, create_access_token, 
 from services.auth_security_service import LoginThrottle, validate_password
 
 from config import get_settings
+from services import usage
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 login_throttle = LoginThrottle(
@@ -106,3 +107,12 @@ def logout(response: Response):
 @router.get("/me", response_model=UserResponse)
 def read_users_me(current_user: User = Depends(get_current_user)):
     return current_user
+
+
+@router.get("/me/usage")
+def read_my_usage(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return usage.usage_summary(db, current_user.id)
+
