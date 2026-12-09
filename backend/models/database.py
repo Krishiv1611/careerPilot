@@ -24,7 +24,10 @@ if not is_postgresql and not sqlite_test_override:
     )
 
 SQLALCHEMY_DATABASE_URL = DATABASE_URL
-engine = create_engine(SQLALCHEMY_DATABASE_URL)
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    **({"pool_pre_ping": True, "pool_recycle": 300} if is_postgresql else {}),
+)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

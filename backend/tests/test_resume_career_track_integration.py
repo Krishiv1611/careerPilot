@@ -1,4 +1,5 @@
 import os
+from io import BytesIO
 from pathlib import Path
 import sys
 import tempfile
@@ -19,8 +20,8 @@ from routers import resume_router
 class FakeUploadFile:
     filename = "student-resume.docx"
 
-    async def read(self, _size):
-        return b"PK test document"
+    def __init__(self):
+        self.file = BytesIO(b"PK test document")
 
 
 class FakeDatabase:
@@ -68,7 +69,7 @@ class ResumeCareerTrackIntegrationTests(IsolatedAsyncioTestCase):
             },
             create=True,
         ):
-            await resume_router.upload_resume(
+            resume_router.upload_resume(
                 file=FakeUploadFile(),
                 db=database,
                 current_user=SimpleNamespace(id=7, full_name="Student"),
@@ -94,7 +95,7 @@ class ResumeCareerTrackIntegrationTests(IsolatedAsyncioTestCase):
             side_effect=RuntimeError("model unavailable"),
             create=True,
         ):
-            await resume_router.upload_resume(
+            resume_router.upload_resume(
                 file=FakeUploadFile(),
                 db=database,
                 current_user=SimpleNamespace(id=7, full_name="Student"),

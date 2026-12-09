@@ -32,7 +32,7 @@ MAX_RESUME_PAGES = 10
 
 
 @router.post("/upload", response_model=ResumeResponseModel)
-async def upload_resume(
+def upload_resume(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -42,7 +42,7 @@ async def upload_resume(
     if file_type not in {"pdf", "docx"}:
         raise HTTPException(status_code=400, detail="Upload a PDF or DOCX resume.")
 
-    content = await file.read(MAX_RESUME_BYTES + 1)
+    content = file.file.read(MAX_RESUME_BYTES + 1)
     if len(content) > MAX_RESUME_BYTES:
         raise HTTPException(status_code=413, detail="Resume must be 5 MB or smaller.")
     if file_type == "pdf" and not content.startswith(b"%PDF"):

@@ -27,6 +27,7 @@ from utils.auth import get_current_user
 
 
 from config import get_settings
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/github", tags=["GitHub evidence"])
 
@@ -151,7 +152,7 @@ async def find_github_evidence(
             db.add(evidence_record)
             evidence_records[evidence_id] = evidence_record
 
-        workflow_result = run_career_workflow({
+        workflow_result = await run_in_threadpool(run_career_workflow, {
             "task": "rank_github_evidence",
             "missing_skills": version.missing_skills or [],
             "repository_evidence": repository_evidence,

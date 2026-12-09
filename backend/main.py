@@ -10,6 +10,11 @@ from config import get_settings
 
 SETTINGS = get_settings()  # fail fast on invalid production config
 
+from observability import RequestIdMiddleware, configure_logging, configure_sentry, health_router
+
+configure_logging(SETTINGS)
+configure_sentry(SETTINGS)
+
 from routers.application_router import router as application_router
 from routers.auth_router import router as auth_router
 from routers.connector_router import router as connector_router
@@ -41,6 +46,9 @@ app.add_middleware(
 
 (Path(__file__).resolve().parent / "data" / "resumes").mkdir(parents=True, exist_ok=True)
 
+app.add_middleware(RequestIdMiddleware)
+
+app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(profile_router)
 app.include_router(connector_router)
