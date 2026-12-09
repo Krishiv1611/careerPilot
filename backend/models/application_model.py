@@ -13,7 +13,7 @@ class Application(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
 
     resume_id = Column(String, ForeignKey("resumes.id"), nullable=True)
-    resume_version_id = Column(String, ForeignKey("resume_versions.id"), nullable=True)
+    resume_version_id = Column(String, ForeignKey("resume_versions.id"), nullable=True, index=True)
     job_id = Column(String, ForeignKey("jobs.id"), nullable=True)
 
     status = Column(String, nullable=False, default="Saved")
