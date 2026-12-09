@@ -22,6 +22,7 @@ from services.matching_service import match_resume_to_job
 from services.recruiter_xray_service import analyze_recruiter_xray
 from services.llm_client import LLMUnavailable, ai_unavailable_http
 from services.resume_tailoring_service import edit_resume_text
+from services.tailor_service import tailor_for_job
 from services.resume_diff_service import apply_change_decisions, build_line_changes
 from services.user_job_service import find_user_job
 from utils.auth import get_current_user
@@ -47,6 +48,12 @@ class ResumeAnalysisRequest(BaseModel):
     resume_id: str = Field(max_length=64)
     job_description: str | None = Field(default=None, max_length=50_000)
     job_id: str | None = Field(default=None, max_length=64)
+
+
+class ResumeTailorRequest(BaseModel):
+    resume_id: str = Field(max_length=64)
+    job_id: str = Field(max_length=64)
+    instruction: str | None = Field(default=None, max_length=2_000)
 
 
 class ResumePromptRequest(BaseModel):
@@ -137,6 +144,27 @@ def analyze_resume(
     db.commit()
     db.refresh(version)
     return {**_version_response(version), "content_changes": []}
+
+
+@router.post("/tailor")
+def tailor_resume(
+    request: ResumeTailorRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    resume = _get_owned_resume(db, request.resume_id, current_user.id)
+    user_job = find_user_job(db, current_user.id, request.job_id)
+    if not user_job:
+        raise HTTPException(status_code=404, detail="Job not found in your workspace.")
+    job, _ = user_job
+    if not (job.description or "").strip():
+        raise HTTPException(status_code=400, detail="This job has no description to tailor against.")
+    try:
+        version = tailor_for_job(db, user=current_user, resume=resume, job=job,
+                                 instruction=request.instruction)
+    except LLMUnavailable as error:
+        raise ai_unavailable_http(error) from error
+    return _version_response(version)
 
 
 @router.get("/versions")
@@ -263,6 +291,12 @@ def review_resume_version(
     known_change_ids = {change["id"] for change in (version.changes or [])}
     if set(decisions) - known_change_ids:
         raise HTTPException(status_code=400, detail="The review contains an unknown change.")
+    blocked = {change["id"] for change in (version.changes or []) if change.get("status") == "blocked"}
+    if any(decisions.get(change_id) == "accepted" for change_id in blocked):
+        raise HTTPException(
+            status_code=400,
+            detail="A flagged change uses facts your resume doesn't contain. Reject it or edit the draft.",
+        )
 
     try:
         reviewed = apply_change_decisions(
@@ -284,6 +318,7 @@ def review_resume_version(
         content=reviewed["content"],
         changes=reviewed["changes"],
         approval_status="approved",
+        provenance=version.provenance or "manual",
         source_version_id=version.id,
         approved_at=datetime.now(timezone.utc),
         requirements=match["requirements"],

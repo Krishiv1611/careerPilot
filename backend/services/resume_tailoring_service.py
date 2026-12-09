@@ -1,6 +1,6 @@
 import re
 
-from services.ats_pdf_service import KNOWN_SECTION_HEADERS
+from services.resume_structure import KNOWN_SECTION_HEADERS
 from services.skill_extractor import SkillExtractor
 
 

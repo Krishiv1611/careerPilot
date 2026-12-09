@@ -17,6 +17,7 @@ from services.pdf_reader import PDFReader
 from services.skill_extractor import SkillExtractor
 from services.text_cleaner import TextCleaner
 from services.docx_resume_service import extract_docx_text
+from services.resume_structure import parse_resume
 from utils.auth import get_current_user
 
 
@@ -90,6 +91,7 @@ async def upload_resume(
             original_filename=Path(filename).name,
             file_type=file_type,
             stored_filename=stored_filename,
+            structure=parse_resume(cleaned),
         )
         db.add(resume)
         db.commit()

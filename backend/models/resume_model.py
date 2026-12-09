@@ -26,6 +26,7 @@ class Resume(Base):
     experience = Column(Text, nullable=True)
     education = Column(Text, nullable=True)
     original_filename = Column(String, nullable=True)
+    structure = Column(JSON, nullable=True)
     file_type = Column(String, nullable=False, default="pdf")
     stored_filename = Column(String, nullable=True)
 

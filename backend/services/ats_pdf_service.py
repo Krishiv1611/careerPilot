@@ -7,23 +7,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 
-KNOWN_SECTION_HEADERS = [
-    "EDUCATION",
-    "TECHNICAL SKILLS",
-    "SKILLS & ABILITIES",
-    "SKILLS",
-    "EXPERIENCE",
-    "WORK EXPERIENCE",
-    "PROFESSIONAL EXPERIENCE",
-    "PROJECTS",
-    "PERSONAL PROJECTS",
-    "LEADERSHIP",
-    "CERTIFICATIONS",
-    "AWARDS",
-    "PUBLICATIONS",
-    "SUMMARY",
-    "PROFESSIONAL SUMMARY",
-]
+from services.resume_structure import KNOWN_SECTION_HEADERS  # noqa: E402
 
 
 def parse_resume_sections(resume_text: str) -> dict:

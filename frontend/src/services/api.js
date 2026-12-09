@@ -106,6 +106,12 @@ export const analyzeResumeForJob = async (payload) => {
     return response.data;
 };
 
+// Evidence-cited per-line tailoring. Throws a 503 {code: 'ai_unavailable'} when AI is off.
+export const tailorResume = async ({ resume_id, job_id, instruction }) => {
+    const response = await api.post('/resume-studio/tailor', { resume_id, job_id, instruction });
+    return response.data;
+};
+
 export const getResumeVersions = async (resumeId) => {
     const response = await api.get('/resume-studio/versions', {
         params: resumeId ? { resume_id: resumeId } : {},
