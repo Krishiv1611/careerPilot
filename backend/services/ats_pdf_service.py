@@ -5,9 +5,43 @@ from xml.sax.saxutils import escape
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from pathlib import Path
+
+import reportlab
+from reportlab.lib.fonts import addMapping
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 
 from services.resume_structure import KNOWN_SECTION_HEADERS  # noqa: E402
+
+
+FONT_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+_REPORTLAB_FONTS = Path(reportlab.__file__).resolve().parent / "fonts"
+
+
+def _register_unicode_font() -> tuple[str, str, str]:
+    """Register an embeddable Unicode TTF family; return (family, regular, bold).
+
+    Prefers bundled Noto Sans (covers ₹ and more). Falls back to ReportLab's own
+    Bitstream Vera, which covers Latin accents, dashes, quotes and bullets.
+    """
+    candidates = [
+        ("NotoSans", FONT_DIR / "NotoSans-Regular.ttf", FONT_DIR / "NotoSans-Bold.ttf"),
+        ("Vera", _REPORTLAB_FONTS / "Vera.ttf", _REPORTLAB_FONTS / "VeraBd.ttf"),
+    ]
+    for family, regular_path, bold_path in candidates:
+        if regular_path.exists() and bold_path.exists():
+            regular, bold = f"{family}-Regular", f"{family}-Bold"
+            pdfmetrics.registerFont(TTFont(regular, str(regular_path)))
+            pdfmetrics.registerFont(TTFont(bold, str(bold_path)))
+            addMapping(family, 0, 0, regular)
+            addMapping(family, 1, 0, bold)
+            return family, regular, bold
+    return "Helvetica", "Helvetica", "Helvetica-Bold"
+
+
+UNICODE_FONT_FAMILY, BODY_FONT, BOLD_FONT = _register_unicode_font()
 
 
 def parse_resume_sections(resume_text: str) -> dict:
@@ -79,7 +113,7 @@ def generate_ats_pdf(resume_text: str) -> BytesIO:
     name_style = ParagraphStyle(
         "ATSName",
         parent=styles["Normal"],
-        fontName="Helvetica-Bold",
+        fontName=BOLD_FONT,
         fontSize=15,
         leading=18,
         alignment=1,  # Center
@@ -90,7 +124,7 @@ def generate_ats_pdf(resume_text: str) -> BytesIO:
     contact_style = ParagraphStyle(
         "ATSContact",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=BODY_FONT,
         fontSize=8.5,
         leading=11,
         alignment=1,  # Center
@@ -101,7 +135,7 @@ def generate_ats_pdf(resume_text: str) -> BytesIO:
     section_header_style = ParagraphStyle(
         "ATSSectionHeader",
         parent=styles["Normal"],
-        fontName="Helvetica-Bold",
+        fontName=BOLD_FONT,
         fontSize=10.5,
         leading=13,
         textColor=colors.HexColor("#0f172a"),
@@ -113,7 +147,7 @@ def generate_ats_pdf(resume_text: str) -> BytesIO:
     body_style = ParagraphStyle(
         "ATSBody",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=BODY_FONT,
         fontSize=9,
         leading=12.5,
         textColor=colors.HexColor("#1e293b"),
@@ -123,7 +157,7 @@ def generate_ats_pdf(resume_text: str) -> BytesIO:
     bullet_style = ParagraphStyle(
         "ATSBullet",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=BODY_FONT,
         fontSize=9,
         leading=12.5,
         leftIndent=14,

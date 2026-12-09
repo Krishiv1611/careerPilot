@@ -4,47 +4,39 @@ import re
 import unicodedata
 
 
+# Leading glyphs that mark a list item; normalized to "- " so every downstream
+# parser sees one bullet marker. A dash in the middle of a line is left alone.
+_LEADING_BULLET = re.compile(r"^[•▪●◦‣∙·–—■►➢*-]\s+")
+
+
 class TextCleaner:
-    """
-    Utility class for cleaning and normalizing resume and job description text.
-    Used by ResumeExtractorAgent, JDAnalyzerAgent, SkillMappingAgent, etc.
+    """Normalize resume and job description text without losing characters.
+
+    Unicode is preserved (₹, accents, Indic scripts, typographic punctuation).
     """
 
     @staticmethod
     def normalize_unicode(text: str) -> str:
-        """Normalize unicode characters to standard forms."""
-        return unicodedata.normalize("NFKD", text)
+        """Compose characters (NFC) so 'e' + combining accent becomes 'é'."""
+        return unicodedata.normalize("NFC", text)
+
+    @staticmethod
+    def normalize_bullet(line: str) -> str:
+        return _LEADING_BULLET.sub("- ", line)
 
     @staticmethod
     def remove_multiple_spaces(text: str) -> str:
-        """Clean repeated spaces while preserving resume line structure."""
+        """Collapse repeated spaces per line and drop blank lines."""
         lines = []
         for line in text.splitlines():
-            clean_line = re.sub(r'[ \t]+', ' ', line).strip()
+            clean_line = re.sub(r"[ \t ]+", " ", line).strip()
             if clean_line:
-                lines.append(clean_line)
+                lines.append(TextCleaner.normalize_bullet(clean_line))
         return "\n".join(lines)
 
     @staticmethod
-    def remove_non_ascii(text: str) -> str:
-        """Remove weird unicode symbols but preserve useful punctuation."""
-        return re.sub(r'[^\x00-\x7F]+', ' ', text)
-
-    @staticmethod
     def clean_text(text: str) -> str:
-        """
-        Full cleaning pipeline:
-        - lowercase optional (disabled because resumes need case)
-        - unicode normalization
-        - remove non-ascii
-        - collapse repeated spaces without removing section breaks
-        - trim spaces
-        """
         if not text:
             return ""
-
         text = TextCleaner.normalize_unicode(text)
-        text = TextCleaner.remove_non_ascii(text)
-        text = TextCleaner.remove_multiple_spaces(text)
-
-        return text
+        return TextCleaner.remove_multiple_spaces(text)

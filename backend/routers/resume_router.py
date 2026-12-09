@@ -1,3 +1,4 @@
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from services.skill_extractor import SkillExtractor
 from services.text_cleaner import TextCleaner
 from services.docx_resume_service import extract_docx_text
 from services.resume_structure import parse_resume
+from pypdf import PdfReader
 from utils.auth import get_current_user
 
 
@@ -25,7 +27,8 @@ router = APIRouter(prefix="/resume", tags=["Resume"])
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 RESUME_DIR = BACKEND_ROOT / "data" / "resumes"
-MAX_RESUME_BYTES = 10 * 1024 * 1024
+MAX_RESUME_BYTES = 5 * 1024 * 1024
+MAX_RESUME_PAGES = 10
 
 
 @router.post("/upload", response_model=ResumeResponseModel)
@@ -41,11 +44,20 @@ async def upload_resume(
 
     content = await file.read(MAX_RESUME_BYTES + 1)
     if len(content) > MAX_RESUME_BYTES:
-        raise HTTPException(status_code=413, detail="Resume must be 10 MB or smaller.")
+        raise HTTPException(status_code=413, detail="Resume must be 5 MB or smaller.")
     if file_type == "pdf" and not content.startswith(b"%PDF"):
         raise HTTPException(status_code=400, detail="The uploaded file is not a valid PDF.")
     if file_type == "docx" and not content.startswith(b"PK"):
         raise HTTPException(status_code=400, detail="The uploaded file is not a valid DOCX.")
+    if file_type == "pdf":
+        page_count = _pdf_page_count(content)
+        if page_count is None:
+            raise HTTPException(status_code=400, detail="The uploaded file is not a valid PDF.")
+        if page_count > MAX_RESUME_PAGES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Resume PDFs can have at most {MAX_RESUME_PAGES} pages (this one has {page_count}).",
+            )
 
     RESUME_DIR.mkdir(parents=True, exist_ok=True)
     file_id = str(uuid4())
@@ -174,3 +186,11 @@ def delete_resume(
         "message": "Resume and its derived analysis were deleted successfully.",
         "deleted_version_count": len(version_ids),
     }
+
+
+def _pdf_page_count(content: bytes) -> int | None:
+    try:
+        return len(PdfReader(BytesIO(content)).pages)
+    except Exception:
+        return None
+

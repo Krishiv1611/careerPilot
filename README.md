@@ -124,6 +124,16 @@ npm run dev
 
 The frontend uses `http://127.0.0.1:8000` by default. Set `VITE_BACKEND_URL` before building when the API is hosted elsewhere.
 
+## Maintenance
+
+Re-extract resumes uploaded before 2026-12-09 (older uploads lost every non-ASCII character such as ₹, bullets and accents):
+
+```bash
+cd backend && uv run python -m scripts.backfill_resume_text
+```
+
+PDF export embeds a Unicode font. It uses `backend/assets/fonts/NotoSans-Regular.ttf` and `NotoSans-Bold.ttf` when present (needed for ₹ and non-Latin scripts) and otherwise falls back to ReportLab's bundled Vera (Latin accents, dashes, quotes, bullets).
+
 ## Verification
 
 Run from the repository root:
