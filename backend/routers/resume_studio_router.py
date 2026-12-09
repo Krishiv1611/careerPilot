@@ -1,16 +1,11 @@
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
-from io import BytesIO
 from pathlib import Path
-import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.utils import simpleSplit
-from reportlab.pdfgen import canvas
 from sqlalchemy.orm import Session
 
 from agents.career_supervisor import run_career_workflow
@@ -21,7 +16,6 @@ from models.resume_version_model import ResumeVersion
 from models.user_model import User
 from services.ats_pdf_service import generate_ats_pdf
 from services.ats_scorer_service import calculate_ats_score
-from services.bullet_enhancer_service import enhance_bullet_star
 from services.cover_letter_service import generate_tailored_cover_letter
 from services.docx_resume_service import create_tailored_docx
 from services.matching_service import match_resume_to_job
@@ -34,42 +28,27 @@ from utils.auth import get_current_user
 router = APIRouter(prefix="/resume-studio", tags=["Resume Studio"])
 
 
-class ScoreLiveRequest(BaseModel):
-    resume_text: str = ""
-    job_description: str = ""
-
-
 class EvidenceReviewRequest(BaseModel):
     resume_text: str = Field(max_length=50_000)
     job_description: str | None = Field(default=None, max_length=50_000)
 
 
-class EnhanceBulletRequest(BaseModel):
-    bullet: str = ""
-    target_role: str = ""
-
-
-class ExportPdfDirectRequest(BaseModel):
-    resume_text: str = ""
-    candidate_name: str = "Candidate"
-
-
 class ApplicationPackRequest(BaseModel):
-    candidate_name: str = "Candidate"
-    resume_text: str = ""
-    job_title: str = "Software Engineer"
-    company: str = "Company"
-    job_description: str = ""
+    candidate_name: str = Field(default="Candidate", max_length=200)
+    resume_text: str = Field(default="", max_length=50_000)
+    job_title: str = Field(default="Software Engineer", max_length=300)
+    company: str = Field(default="Company", max_length=300)
+    job_description: str = Field(default="", max_length=50_000)
 
 
 class ResumeAnalysisRequest(BaseModel):
-    resume_id: str
-    job_description: str | None = None
-    job_id: str | None = None
+    resume_id: str = Field(max_length=64)
+    job_description: str | None = Field(default=None, max_length=50_000)
+    job_id: str | None = Field(default=None, max_length=64)
 
 
 class ResumePromptRequest(BaseModel):
-    instruction: str
+    instruction: str = Field(min_length=1, max_length=2_000)
 
 
 class ResumeManualDraftRequest(BaseModel):
@@ -85,12 +64,6 @@ class ResumeReviewRequest(BaseModel):
     decisions: list[ResumeChangeDecision]
 
 
-@router.post("/score-live")
-def score_resume_live(payload: ScoreLiveRequest):
-    return calculate_ats_score(payload.resume_text, payload.job_description)
-
-
-@router.post("/recruiter-xray", deprecated=True)
 @router.post("/evidence-review")
 def review_resume_evidence(
     payload: EvidenceReviewRequest,
@@ -99,25 +72,11 @@ def review_resume_evidence(
     return analyze_recruiter_xray(payload.resume_text, payload.job_description or "")
 
 
-@router.post("/enhance-bullet")
-def enhance_bullet(payload: EnhanceBulletRequest):
-    return enhance_bullet_star(payload.bullet, payload.target_role)
-
-
-@router.post("/export-pdf-direct")
-def export_pdf_direct(payload: ExportPdfDirectRequest):
-    pdf_buffer = generate_ats_pdf(payload.resume_text)
-    candidate_name = (payload.candidate_name or "").strip() or "Candidate"
-    safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", candidate_name).strip("_") or "Candidate"
-    return StreamingResponse(
-        pdf_buffer,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={safe_name}_ATS_Resume.pdf"},
-    )
-
-
 @router.post("/application-pack")
-def get_application_pack(payload: ApplicationPackRequest):
+def get_application_pack(
+    payload: ApplicationPackRequest,
+    current_user: User = Depends(get_current_user),
+):
     return generate_tailored_cover_letter(
         candidate_name=payload.candidate_name,
         resume_text=payload.resume_text,
@@ -421,24 +380,3 @@ def _version_response(version):
     }
 
 
-def _create_pdf(text):
-    buffer = BytesIO()
-    document = canvas.Canvas(buffer, pagesize=letter)
-    width, height = letter
-    margin = 50
-    y_position = height - 50
-    document.setFont("Helvetica", 10)
-
-    for line in text.splitlines():
-        for wrapped_line in simpleSplit(line, "Helvetica", 10, width - (2 * margin)):
-            if y_position < 50:
-                document.showPage()
-                document.setFont("Helvetica", 10)
-                y_position = height - 50
-            document.drawString(margin, y_position, wrapped_line)
-            y_position -= 13
-        y_position -= 2
-
-    document.save()
-    buffer.seek(0)
-    return buffer

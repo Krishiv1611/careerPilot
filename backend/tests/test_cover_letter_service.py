@@ -11,12 +11,18 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough")
 
 from fastapi.testclient import TestClient
 from main import app
+from models.user_model import User
 from services.cover_letter_service import generate_tailored_cover_letter
+from utils.auth import get_current_user
 
 
 class CoverLetterServiceTests(TestCase):
     def setUp(self):
+        app.dependency_overrides[get_current_user] = lambda: User(id=1, email="alex@example.com")
         self.client = TestClient(app)
+
+    def tearDown(self):
+        app.dependency_overrides.pop(get_current_user, None)
 
     def test_generates_three_distinct_outreach_channel_variants(self):
         pack = generate_tailored_cover_letter(

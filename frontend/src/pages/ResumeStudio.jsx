@@ -32,8 +32,6 @@ import {
   promptResumeVersion,
   reviewResumeVersion,
   saveResumeDraft,
-  enhanceBullet,
-  exportPdfDirect,
   reviewResumeEvidence,
 } from '../services/api';
 import { buildReviewPayload, reviewProgress } from '../app/resume-proposals';
@@ -139,17 +137,12 @@ const EvidenceReview = ({ data, loading, error, retry }) => (
 const StudioCodeEditor = ({
   value,
   onChange,
-  onEnhanceBullet,
-  isEnhancing,
-  enhanceFeedback,
   onPrompt,
   instruction,
   setInstruction,
   working,
   hasDraftEdits,
   onOpenDiffPreview,
-  onDirectPdfDownload,
-  isDownloadingPdf,
   isScoringLive,
 }) => {
   const textareaRef = useRef(null);
@@ -169,10 +162,6 @@ const StudioCodeEditor = ({
     if (gutterRef.current) {
       gutterRef.current.scrollTop = e.target.scrollTop;
     }
-  };
-
-  const triggerEnhance = () => {
-    onEnhanceBullet(textareaRef.current);
   };
 
   return (
@@ -198,17 +187,6 @@ const StudioCodeEditor = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={triggerEnhance}
-            disabled={isEnhancing || working}
-            title="Place the cursor on a bullet or select part of one"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-50 transition cursor-pointer"
-          >
-            {isEnhancing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-amber-700" />}
-            Polish bullet
-          </button>
-
           {onOpenDiffPreview && (
             <button
               type="button"
@@ -220,23 +198,9 @@ const StudioCodeEditor = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onDirectPdfDownload}
-            disabled={isDownloadingPdf}
-            className="inline-flex items-center gap-1 rounded-lg bg-primary hover:hover:px-2.5 py-1 text-xs font-bold text-primary-foreground transition cursor-pointer disabled:opacity-50"
-          >
-            {isDownloadingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            PDF
-          </button>
         </div>
       </div>
 
-      {enhanceFeedback && (
-        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-700">
-          {enhanceFeedback}
-        </div>
-      )}
 
       {/* Editor Body with Synchronized Line Numbers */}
       <div className="flex flex-1 min-h-[500px] max-h-[680px]">
@@ -865,9 +829,6 @@ const ResumeStudio = () => {
   const [githubProjects, setGithubProjects] = useState([]);
   const [githubWorking, setGithubWorking] = useState(false);
   const [editorContent, setEditorContent] = useState('');
-  const [isEnhancing, setIsEnhancing] = useState(false);
-  const [enhanceFeedback, setEnhanceFeedback] = useState('');
-  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   const [deckView, setDeckView] = useState('split');
   const [reviewState, setReviewState] = useState(null);
@@ -1035,85 +996,6 @@ const ResumeStudio = () => {
     }
   };
 
-  const handleDirectPdfDownload = async () => {
-    const textToExport = editorContent;
-    if (!textToExport.trim()) return;
-
-    setIsDownloadingPdf(true);
-    setError('');
-    try {
-      const firstLine = textToExport.trim().split('\n')[0]?.trim() || 'Candidate';
-      const candidateName = firstLine.replace(/[^a-zA-Z0-9\s_-]/g, '').trim() || 'Candidate';
-      const fileBlob = await exportPdfDirect({
-        resume_text: textToExport,
-        candidate_name: candidateName,
-      });
-      const url = URL.createObjectURL(fileBlob);
-      const link = window.document.createElement('a');
-      const safeName = candidateName.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '') || 'Candidate';
-      link.href = url;
-      link.download = `${safeName}_ATS_Resume.pdf`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (downloadError) {
-      setError(downloadError.response?.data?.detail || 'The draft PDF could not be generated.');
-    } finally {
-      setIsDownloadingPdf(false);
-    }
-  };
-
-  const handleEnhanceBullet = async (textarea) => {
-    if (!textarea) return;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = editorContent;
-
-    let targetBullet = '';
-    let replaceStart = start;
-    let replaceEnd = end;
-
-    if (start !== end) {
-      targetBullet = text.substring(start, end).trim();
-    } else {
-      const lineStart = text.lastIndexOf('\n', start - 1) + 1;
-      let lineEnd = text.indexOf('\n', start);
-      if (lineEnd === -1) lineEnd = text.length;
-      targetBullet = text.substring(lineStart, lineEnd).trim();
-      replaceStart = lineStart;
-      replaceEnd = lineEnd;
-    }
-
-    if (!targetBullet) {
-      setEnhanceFeedback('Place cursor on a bullet line or highlight text to enhance.');
-      setTimeout(() => setEnhanceFeedback(''), 4000);
-      return;
-    }
-
-    setIsEnhancing(true);
-    setEnhanceFeedback('');
-    try {
-      const targetRole = jobs.find((job) => job.id === jobId)?.title || '';
-      const result = await enhanceBullet({ bullet: targetBullet, target_role: targetRole });
-      if (result?.enhanced_bullet) {
-        const lineContent = text.substring(replaceStart, replaceEnd);
-        const prefixMatch = lineContent.match(/^(\s*[-*•]\s*)/);
-        const prefix = prefixMatch ? prefixMatch[1] : '';
-        const cleanEnhanced = result.enhanced_bullet.replace(/^[-*•]\s*/, '');
-        const replacement = prefix ? `${prefix}${cleanEnhanced}` : result.enhanced_bullet;
-
-        const updated = text.substring(0, replaceStart) + replacement + text.substring(replaceEnd);
-        setEditorContent((current) => current === text ? updated : current);
-        setEnhanceFeedback(result.framework_breakdown?.result || "Review the suggested wording in the draft.");
-        setTimeout(() => setEnhanceFeedback(''), 4000);
-      }
-    } catch (err) {
-      setEnhanceFeedback(err.response?.data?.detail || 'CareerPilot could not polish this bullet.');
-      setTimeout(() => setEnhanceFeedback(''), 4000);
-    } finally {
-      setIsEnhancing(false);
-    }
-  };
-
   const decideChange = (changeId, status) => {
     setChangeDecisions((current) => ({ ...current, [changeId]: status }));
   };
@@ -1240,25 +1122,6 @@ const ResumeStudio = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
-          {editorContent && (
-            <StudioButton
-              variant="primary"
-              size="md"
-              onClick={handleDirectPdfDownload}
-              disabled={isDownloadingPdf}
-              icon={isDownloadingPdf ? null : Download}
-            >
-              {isDownloadingPdf ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
-                  Generating PDF...
-                </>
-              ) : (
-                'Download draft PDF'
-              )}
-            </StudioButton>
-          )}
-
           {activeVersion && (
             <StudioButton
               variant="secondary"
@@ -1435,17 +1298,12 @@ const ResumeStudio = () => {
               <StudioCodeEditor
                 value={editorContent}
                 onChange={setEditorContent}
-                onEnhanceBullet={handleEnhanceBullet}
-                isEnhancing={isEnhancing}
-                enhanceFeedback={enhanceFeedback}
                 onPrompt={applyPrompt}
                 instruction={instruction}
                 setInstruction={setInstruction}
                 working={working}
                 hasDraftEdits={hasDraftEdits}
                 onOpenDiffPreview={() => setDeckView('diff')}
-                onDirectPdfDownload={handleDirectPdfDownload}
-                isDownloadingPdf={isDownloadingPdf}
                 isScoringLive={isScoringLive}
               />
             )}

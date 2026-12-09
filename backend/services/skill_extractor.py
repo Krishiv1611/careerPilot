@@ -29,9 +29,6 @@ class SkillExtractor:
         normalized = [self.normalize(match) for match in matches]
         return [skill for skill in normalized if skill in SKILL_VOCAB]
 
-    def semantic_extract(self, _text, _threshold=0.60):
-        return []
-
     def categorize(self, skills):
         return {
             category: [skill for skill in skills if skill in category_skills]

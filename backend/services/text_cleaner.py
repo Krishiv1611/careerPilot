@@ -48,18 +48,3 @@ class TextCleaner:
         text = TextCleaner.remove_multiple_spaces(text)
 
         return text
-
-    @staticmethod
-    def clean_for_embeddings(text: str) -> str:
-        """
-        Cleaner version used before computing embeddings.
-        Removes special characters and keeps meaningful text.
-        """
-        if not text:
-            return ""
-
-        text = TextCleaner.clean_text(text)
-        text = re.sub(r'[^a-zA-Z0-9.,;:!?()\-\n ]+', ' ', text)  # strict filtering
-        text = TextCleaner.remove_multiple_spaces(text)
-
-        return text.strip()

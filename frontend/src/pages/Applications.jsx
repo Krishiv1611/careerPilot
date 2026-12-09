@@ -30,7 +30,6 @@ import {
 import {
   deleteApplication,
   downloadResumeVersion,
-  exportPdfDirect,
   generateOutreach,
   getAllApplications,
   getAllJobs,
@@ -1310,11 +1309,13 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
   };
 
   const handleDownloadPdf = async () => {
+    if (!application?.resume_version_id) {
+      setError('Link an approved resume version to this application to download it.');
+      return;
+    }
     setDownloadingPdf(true);
     try {
-      const fileBlob = application?.resume_version_id
-        ? await downloadResumeVersion(application.resume_version_id)
-        : await exportPdfDirect({ resume_text: resumeText, candidate_name: candidateName });
+      const fileBlob = await downloadResumeVersion(application.resume_version_id);
 
       const url = window.URL.createObjectURL(fileBlob);
       const link = document.createElement('a');

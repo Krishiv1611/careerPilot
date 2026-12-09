@@ -136,32 +136,6 @@ export const downloadResumeVersion = async (versionId) => {
     return response.data;
 };
 
-export const scoreResumeLive = async ({ resume_text, job_description }) => {
-    const response = await api.post('/resume-studio/score-live', {
-        resume_text,
-        job_description,
-    });
-    return response.data;
-};
-
-export const enhanceBullet = async ({ bullet, target_role }) => {
-    const response = await api.post('/resume-studio/enhance-bullet', {
-        bullet,
-        target_role,
-    });
-    return response.data;
-};
-
-export const exportPdfDirect = async ({ resume_text, candidate_name }) => {
-    const response = await api.post('/resume-studio/export-pdf-direct', {
-        resume_text,
-        candidate_name,
-    }, {
-        responseType: 'blob',
-    });
-    return response.data;
-};
-
 export const reviewResumeEvidence = async ({ resume_text, job_description }, signal) => {
     const response = await api.post('/resume-studio/evidence-review', {
         resume_text,
