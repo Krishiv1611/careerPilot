@@ -11,6 +11,8 @@ def build_profile_data(resumes, stored_profile=None):
                 sources.append(resume_id)
 
     return {
+        "graduation_year": _value(stored_profile, "graduation_year"),
+        "degree": _value(stored_profile, "degree"),
         "target_roles": _value(stored_profile, "target_roles") or [],
         "preferred_locations": _value(stored_profile, "preferred_locations") or [],
         "employment_types": _value(stored_profile, "employment_types") or [],

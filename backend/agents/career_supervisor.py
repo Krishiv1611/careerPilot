@@ -9,7 +9,6 @@ def _route_task(state: CareerWorkflowState) -> str:
     if task in (
         "analyze_resume",
         "rank_github_evidence",
-        "suggest_career_tracks",
     ):
         return "resume_evidence_agent"
     raise ValueError(f"Unsupported career workflow task: {task}")

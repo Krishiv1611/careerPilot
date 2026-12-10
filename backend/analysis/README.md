@@ -19,7 +19,7 @@ The notebook reports 99.48% accuracy from a random row-level split. That number 
 - The label encoder is not saved with the model; the prediction example relies on a separate hard-coded category mapping.
 - Pickle files can execute code when loaded and must never be accepted from an untrusted source.
 
-CareerPilot now uses the checked-in artifacts as a bounded advisory feature during resume upload. The files are loaded only after their SHA-256 checksums match the trusted values in `career_track_classifier.py`. A prediction is shown as an editable career-track suggestion and is never used as an eligibility rule, automatic profile label, or job-search restriction. Artifact failure does not block resume upload.
+The notebook and model artifacts remain available for offline research. CareerPilot uses the target roles and locations students enter in their profiles.
 
 ## Run the notebook
 

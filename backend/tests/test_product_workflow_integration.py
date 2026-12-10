@@ -157,7 +157,7 @@ class ProductWorkflowIntegrationTests(TestCase):
         self._add_version(missing_skills=["Docker", "SQL"])
         self._add_version(missing_skills=["Docker"])
 
-        plan_response = self.client.get("/growth/plan")
+        plan_response = self.client.post("/growth/plan/refresh")
         self.assertEqual(200, plan_response.status_code, plan_response.text)
         plan = plan_response.json()
         self.assertEqual(1, plan["evidence_source_count"])

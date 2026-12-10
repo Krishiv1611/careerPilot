@@ -171,8 +171,8 @@ npm run build
 - Jobs are scoped to the authenticated student and marked as provider candidates unless live verification actually occurred.
 - External provider failures are returned as partial-search warnings instead of fake results.
 
-## ML advisory feature
+## Resume classification research
 
-The resume-category notebook remains research-quality because its reported accuracy is inflated by duplicate leakage. CareerPilot uses the checked-in artifacts only for optional career-track suggestions: the files are checksum-verified before loading, failures never block resume upload, and predictions do not restrict eligibility or job search. See [the analysis notes](backend/analysis/README.md).
+The resume-category notebook and model artifacts are kept for research. Duplicate leakage inflated the reported accuracy. Students set their own targets in CareerPilot. [Analysis notes](backend/analysis/README.md)
 
 See [the product design](docs/plans/2026-08-09-careerpilot-student-application-os-design.md) and [implementation plan](docs/plans/2026-08-09-careerpilot-student-application-os-implementation.md) for the approved scope and delivery sequence.

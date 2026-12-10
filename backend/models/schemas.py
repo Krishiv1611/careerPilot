@@ -13,8 +13,6 @@ class ResumeResponseModel(BaseModel):
     raw_text: str
     extracted_skills: list[str] | None = None
     skill_categories: dict[str, list[str]] | None = None
-    resume_category: str | None = None
-    career_track_suggestions: list[dict[str, Any]] = Field(default_factory=list)
     experience: str | None = None
     education: str | None = None
     original_filename: str | None = None

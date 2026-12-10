@@ -5,7 +5,6 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from agents.career_supervisor import run_career_workflow
 from models.database import get_db
 from models.application_model import Application
 from models.github_evidence_model import GitHubEvidence
@@ -75,21 +74,6 @@ def upload_resume(
             raise HTTPException(status_code=422, detail="No readable text was found in this PDF.")
 
         extracted_skills, skill_categories = SkillExtractor().extract_skills(cleaned)
-        career_track_suggestions = []
-        resume_category = None
-        try:
-            workflow_result = run_career_workflow({
-                "task": "suggest_career_tracks",
-                "resume_text": cleaned,
-            })
-            career_track_result = workflow_result.get("career_track_result", {})
-            if career_track_result.get("available"):
-                career_track_suggestions = career_track_result.get("suggestions") or []
-                if career_track_suggestions:
-                    resume_category = career_track_suggestions[0].get("category")
-        except Exception:
-            # Classification is advisory and must never block evidence upload.
-            career_track_suggestions = []
 
         resume = Resume(
             id=file_id,
@@ -98,8 +82,6 @@ def upload_resume(
             raw_text=cleaned,
             extracted_skills=extracted_skills,
             skill_categories=skill_categories,
-            resume_category=resume_category,
-            career_track_suggestions=career_track_suggestions,
             original_filename=Path(filename).name,
             file_type=file_type,
             stored_filename=stored_filename,

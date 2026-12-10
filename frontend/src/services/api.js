@@ -214,6 +214,11 @@ export const getGrowthPlan = async () => {
     return response.data;
 };
 
+export const refreshGrowthPlan = async () => {
+    const response = await api.post('/growth/plan/refresh');
+    return response.data;
+};
+
 export const completeGrowthPriority = async (priorityId, completion) => {
     const response = await api.post(`/growth/priorities/${priorityId}/complete`, completion);
     return response.data;
@@ -235,7 +240,7 @@ export const getCandidateProfile = async () => {
 };
 
 export const updateCandidateProfile = async (profile) => {
-    const response = await api.put('/profile', profile);
+    const response = await api.patch('/profile', profile);
     return response.data;
 };
 

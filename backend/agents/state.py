@@ -1,11 +1,9 @@
-from typing import Callable, Literal, TypedDict
+from typing import Literal, TypedDict
 
 
-CareerTrackPredictor = Callable[..., dict]
 CareerTask = Literal[
     "analyze_resume",
     "rank_github_evidence",
-    "suggest_career_tracks",
 ]
 
 
@@ -27,8 +25,5 @@ class CareerWorkflowState(TypedDict, total=False):
     missing_skills: list[str]
     repository_evidence: list[dict]
     github_project_result: dict
-
-    career_track_predictor: CareerTrackPredictor
-    career_track_result: dict
 
     handled_by: str

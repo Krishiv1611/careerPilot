@@ -10,18 +10,26 @@ from services.growth_blueprint_database import get_skill_blueprint
 
 def build_growth_plan(resume_versions):
     gap_counts = Counter()
+    display_names = {}
 
     for version in resume_versions:
-        gap_counts.update(dict.fromkeys(version.get("missing_skills") or [], 1))
+        skills = {}
+        for skill in version.get("missing_skills") or []:
+            if skill and (label := skill.strip()):
+                skills.setdefault(label.casefold(), label)
+        gap_counts.update(skills.keys())
+        for key, label in skills.items():
+            display_names.setdefault(key, label)
 
     plan = []
-    for skill, job_count in gap_counts.most_common(3):
-        blueprint = get_skill_blueprint(skill)
-        blueprint_title = blueprint["title"] if blueprint else f"{skill.capitalize()} Production Proof"
+    for key, job_count in gap_counts.most_common(3):
+        skill = display_names[key]
+        blueprint = get_skill_blueprint(key)
         plan.append({
             "skill": skill,
+            "skill_key": key,
             "job_count": job_count,
-            "blueprint_title": blueprint_title,
+            "blueprint_title": blueprint["title"] if blueprint else None,
             "blueprint_available": blueprint is not None,
             "next_action": (
                 f"Build a small project using {skill} and save a link as evidence of your work."

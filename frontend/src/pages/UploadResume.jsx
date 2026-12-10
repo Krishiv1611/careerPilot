@@ -21,10 +21,8 @@ import {
   Trash2,
   Upload,
   X,
-  Zap,
 } from 'lucide-react';
 
-import { mergeTargetRole } from '../app/career-track-suggestions';
 import {
   deleteResume,
   getAllResumes,
@@ -73,7 +71,6 @@ const UploadResume = () => {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [savingTrack, setSavingTrack] = useState('');
   const [error, setError] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -164,18 +161,12 @@ const UploadResume = () => {
       const updated = await updateCandidateProfile(preferences);
       setProfile(updated);
       return updated;
-    } catch {
-      setError('Your job preferences could not be saved.');
+    } catch (saveError) {
+      setError(apiErrorMessage(saveError, 'Your job preferences could not be saved.'));
       return null;
     } finally {
       setSavingProfile(false);
     }
-  };
-
-  const useCareerTrack = async (category) => {
-    setSavingTrack(category);
-    await saveProfile(mergeTargetRole(profile, category));
-    setSavingTrack('');
   };
 
   // Drag and drop handlers
@@ -380,7 +371,7 @@ const UploadResume = () => {
                     Saved Evidence Sources
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Select a document to inspect AST skills cloud and career tracks.
+                    Select a resume to see its extracted skills and text.
                   </p>
                 </div>
               </div>
@@ -406,7 +397,7 @@ const UploadResume = () => {
                 </div>
                 <h4 className="text-base font-bold text-foreground">No Resume Added Yet</h4>
                 <p className="mx-auto max-w-sm text-xs leading-relaxed text-muted-foreground">
-                  Upload a PDF or DOCX file to extract candidate evidence, career tracks, and
+                  Upload a PDF or DOCX file to extract text and skills for
                   technical skills.
                 </p>
               </div>
@@ -452,9 +443,6 @@ const UploadResume = () => {
                 {/* Resume Evidence Detail Deck */}
                 <ResumeEvidence
                   resume={selectedResume || resumes[0]}
-                  profile={profile}
-                  savingTrack={savingTrack}
-                  onUseTrack={useCareerTrack}
                   pendingDeleteId={pendingDeleteId}
                   onRequestDelete={setPendingDeleteId}
                   onDelete={handleDelete}
@@ -474,7 +462,13 @@ const UploadResume = () => {
 const ProfilePreferences = ({ profile, saving, onSave }) => {
   const [roles, setRoles] = useState((profile.target_roles || []).join(', '));
   const [locations, setLocations] = useState((profile.preferred_locations || []).join(', '));
+  const [degree, setDegree] = useState(profile.degree || '');
+  const [year, setYear] = useState(profile.graduation_year?.toString() || '');
   const [employmentTypes, setEmploymentTypes] = useState(profile.employment_types || []);
+  const graduationYear = year ? Number(year) : null;
+  const invalidYear = graduationYear !== null && (!Number.isInteger(graduationYear) || graduationYear < 2015 || graduationYear > 2035);
+  const tooManyTargets = splitValues(roles).length > 10 || splitValues(locations).length > 10;
+  const invalid = invalidYear || tooManyTargets;
 
   const toggleType = (type) =>
     setEmploymentTypes((current) =>
@@ -486,6 +480,8 @@ const ProfilePreferences = ({ profile, saving, onSave }) => {
       target_roles: splitValues(roles),
       preferred_locations: splitValues(locations),
       employment_types: employmentTypes,
+      graduation_year: graduationYear,
+      degree: degree.trim() || null,
     });
 
   return (
@@ -533,7 +529,20 @@ const ProfilePreferences = ({ profile, saving, onSave }) => {
             className="h-10 w-full rounded-xl border border-border bg-muted px-3.5 font-mono text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-1 focus:ring-cyan-500 transition"
           />
         </label>
+        <label className="block space-y-1.5">
+          <span className="text-xs font-semibold">Degree</span>
+          <input value={degree} maxLength={120} onChange={(event) => setDegree(event.target.value)} placeholder="B.Tech in Computer Science"
+            className="h-10 w-full rounded-xl border border-border bg-muted px-3.5 text-sm" />
+        </label>
+        <label className="block space-y-1.5">
+          <span className="text-xs font-semibold">Graduation year</span>
+          <input type="number" min={2015} max={2035} step={1} value={year} aria-invalid={invalidYear}
+            onChange={(event) => setYear(event.target.value)} className="h-10 w-full rounded-xl border border-border bg-muted px-3.5 text-sm" />
+        </label>
       </div>
+
+      {invalidYear ? <p className="text-sm text-destructive">Enter a graduation year from 2015 to 2035.</p> : null}
+      {tooManyTargets ? <p className="text-sm text-destructive">Enter up to 10 roles and 10 locations.</p> : null}
 
       {/* Employment Type Pills */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -564,7 +573,7 @@ const ProfilePreferences = ({ profile, saving, onSave }) => {
           variant="primary"
           size="sm"
           loading={saving}
-          disabled={saving}
+          disabled={saving || invalid}
           onClick={save}
           icon={Check}
         >
@@ -578,9 +587,6 @@ const ProfilePreferences = ({ profile, saving, onSave }) => {
 /* Resume Evidence Detail Deck Component */
 const ResumeEvidence = ({
   resume,
-  profile,
-  savingTrack,
-  onUseTrack,
   pendingDeleteId,
   onRequestDelete,
   onDelete,
@@ -643,14 +649,6 @@ const ResumeEvidence = ({
         )}
       </div>
 
-      {/* Career Track Rail */}
-      <CareerTrackRail
-        resume={resume}
-        profile={profile}
-        savingTrack={savingTrack}
-        onUseTrack={onUseTrack}
-      />
-
       {/* Skills Cloud */}
       <SkillGroups
         resume={resume}
@@ -696,90 +694,6 @@ const ResumeEvidence = ({
   );
 };
 
-/* Career Track Rail Component */
-const CareerTrackRail = ({ resume, profile, savingTrack, onUseTrack }) => {
-  const suggestions = resume.career_track_suggestions || [];
-  const targetRoles = (profile.target_roles || []).map((role) => role.toLowerCase());
-
-  return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-            <Zap className="h-3.5 w-3.5 text-primary" />
-            Predicted Career Track Signals
-          </h4>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Model inferences from your parsed accomplishments. Select roles to focus discovery.
-          </p>
-        </div>
-      </div>
-
-      {suggestions.length === 0 ? (
-        <div className="rounded-xl border border-border bg-muted p-4 text-xs text-muted-foreground">
-          No distinct track inference available. You can add custom target roles in the search
-          preferences above.
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {suggestions.map((suggestion) => {
-            const alreadyTargeted = targetRoles.includes(suggestion.category.toLowerCase());
-            const isSaving = savingTrack === suggestion.category;
-            const signalPercent = Math.round(suggestion.confidence * 100);
-
-            return (
-              <div
-                key={`${suggestion.category}-${suggestion.rank}`}
-                className="rounded-xl border border-border bg-muted p-3.5 space-y-2.5 transition hover:border-border"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="grid h-6 w-6 place-items-center rounded-lg bg-accent font-mono text-xs font-bold text-primary border border-blue-200">
-                      #{suggestion.rank}
-                    </span>
-                    <span className="text-xs font-bold text-foreground">
-                      {suggestion.category}
-                    </span>
-                  </div>
-                  <span className="font-mono text-[11px] font-bold text-primary">
-                    {signalPercent}% Signal
-                  </span>
-                </div>
-
-                {/* Progress bar */}
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted border border-border">
-                  <div
-                    className="h-full bg-primary rounded-full"
-                    style={{ width: `${signalPercent}%` }}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between pt-1">
-                  {alreadyTargeted ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-700">
-                      <Check className="h-3.5 w-3.5" /> In Target Roles
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onUseTrack(suggestion.category)}
-                      disabled={Boolean(savingTrack)}
-                      className="rounded-lg border border-border bg-muted px-2.5 py-1 text-xs font-mono font-bold text-primary hover:border-blue-200 hover:bg-accent transition cursor-pointer disabled:opacity-50"
-                    >
-                      {isSaving ? 'Adding...' : 'Use as Target Role'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
-  );
-};
-
-/* Skills Cloud Component */
 const SkillGroups = ({ resume, searchQuery, onSearchChange }) => {
   const groups = Object.entries(resume.skill_categories || {}).filter(
     ([, skills]) => skills.length > 0

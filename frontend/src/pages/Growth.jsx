@@ -29,6 +29,7 @@ import {
   completeGrowthPriority,
   getGrowthPlan,
   getSkillBlueprint,
+  refreshGrowthPlan,
   verifyGitHubRepo,
 } from '../services/api';
 import {
@@ -399,6 +400,7 @@ const Growth = () => {
   const [searchParams] = useSearchParams();
   const [plan, setPlan] = useState({ priorities: [], evidence_source_count: 0 });
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [completionDrafts, setCompletionDrafts] = useState({});
   const [completingId, setCompletingId] = useState(null);
@@ -470,6 +472,18 @@ const Growth = () => {
         [field]: value,
       },
     }));
+  };
+
+  const refreshPlan = async () => {
+    setRefreshing(true);
+    setError('');
+    try {
+      setPlan(await refreshGrowthPlan());
+    } catch (refreshError) {
+      setError(apiErrorMessage(refreshError, 'Your Growth plan could not be refreshed.'));
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleVerifyRepo = async (priority) => {
@@ -573,13 +587,16 @@ const Growth = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <StudioButton variant="secondary" size="sm" icon={RefreshCw} loading={refreshing} disabled={refreshing} onClick={refreshPlan}>
+              Refresh plan
+            </StudioButton>
             <Link to="/profile/tailor">
               <StudioButton variant="secondary" size="sm" icon={Sparkles}>
                 Resume Studio
               </StudioButton>
             </Link>
-            <Link to="/search-jobs">
+            <Link to="/jobs">
               <StudioButton variant="glass" size="sm" icon={ArrowRight}>
                 Job Search
               </StudioButton>
@@ -737,16 +754,16 @@ const Growth = () => {
                         <h3 className="text-2xl font-bold text-foreground">{priority.skill}</h3>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      {priority.blueprint_available ? (
                         <StudioButton
                           variant="secondary"
                           size="sm"
                           icon={Code2}
                           onClick={() => setActiveBlueprintSkill(priority.skill)}
                         >
-                          View 48h Blueprint
+                          View blueprint
                         </StudioButton>
-                      </div>
+                      ) : <p className="text-xs text-muted-foreground">No curated blueprint for this skill</p>}
                     </div>
 
                     {/* Next Action & Completion Rule */}
@@ -820,7 +837,7 @@ const Growth = () => {
                                 className="w-full rounded-xl border border-border bg-muted px-3.5 py-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-1 focus:ring-cyan-500 transition"
                               />
                             </div>
-                            <StudioButton
+                            {priority.blueprint_available ? <StudioButton
                               variant="secondary"
                               size="sm"
                               icon={Github}
@@ -829,12 +846,12 @@ const Growth = () => {
                               onClick={() => handleVerifyRepo(priority)}
                               className="shrink-0"
                             >
-Check GitHub files
-                            </StudioButton>
+                              Check GitHub files
+                            </StudioButton> : null}
                           </div>
-                          <p className="text-[11px] text-muted-foreground">
+                          {priority.blueprint_available ? <p className="text-[11px] text-muted-foreground">
                             For public GitHub projects, compare root file and folder names with the project checklist.
-                          </p>
+                          </p> : null}
                         </div>
 
                         {(isVerifying || verifyResult) && (
@@ -892,11 +909,10 @@ Check GitHub files
           </div>
           <div className="space-y-2">
             <h3 className="text-xl font-bold text-foreground">
-              Your Growth Workbench Needs Job Evidence
+              No growth priorities yet
             </h3>
             <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground">
-              Analyze job descriptions with Resume Studio or discover opportunities in Job Search.
-              Recurring skill gaps from targeted positions will automatically generate actionable 48-hour blueprints here.
+              Analyze job descriptions in Resume Studio, then refresh your plan to see recurring skill gaps.
             </p>
           </div>
           <div className="pt-2 flex flex-wrap justify-center gap-3">
@@ -905,7 +921,7 @@ Check GitHub files
                 Open Resume Studio
               </StudioButton>
             </Link>
-            <Link to="/search-jobs">
+            <Link to="/jobs">
               <StudioButton variant="secondary" size="md" icon={ArrowRight}>
                 Explore Live Tech Roles
               </StudioButton>
