@@ -81,14 +81,20 @@ TAVILY_API_KEY=
 TAVILY_SEARCH_API_KEY=
 ```
 
-GitHub evidence is optional. It requires a read-only GitHub App installation:
+Private GitHub evidence is optional. Use a read-only GitHub App installation on the user's personal GitHub account.
 
 ```env
 GITHUB_APP_ID=
 GITHUB_APP_SLUG=
 GITHUB_APP_PRIVATE_KEY=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
 GITHUB_MCP_URL=https://api.githubcopilot.com/mcp/
 ```
+
+Enable **Request user authorization (OAuth) during installation** in the GitHub App registration. Set its callback URL to `https://<frontend-host>/api/github/callback` for the same-origin deployment, or to the local API's `/github/callback` for local development. Use `COOKIE_SAMESITE=lax` so the browser can send the session cookie when GitHub redirects back. [GitHub App registration](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration#requesting-user-authorization-oauth-during-installation)
+
+Existing private repository connections must be authorized again. Disconnecting a verified connection also attempts to uninstall the GitHub App. If the uninstall fails, remove the installation from GitHub settings.
 
 ## Local development
 

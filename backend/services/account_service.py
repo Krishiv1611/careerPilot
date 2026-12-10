@@ -23,6 +23,7 @@ from models.resume_version_model import ResumeVersion
 from models.usage_model import UsageEvent
 from models.user_job_model import UserJob
 from models.user_model import User
+from services.github_mcp_service import uninstall_installation
 from services.user_job_service import MANUAL_JOB_SOURCE
 
 
@@ -36,6 +37,7 @@ EXPORT_TABLES = [
     ("candidate_profiles", CandidateProfile),
     ("applications", Application),
     ("match_results", MatchResult),
+    ("github_connections", GitHubConnection),
     ("github_evidence", GitHubEvidence),
     ("growth_priorities", GrowthPriority),
     ("usage_events", UsageEvent),
@@ -109,6 +111,10 @@ def delete_account(db: Session, user: User) -> None:
         .filter(UserJob.user_id == user.id, Job.source == MANUAL_JOB_SOURCE)
         .all()
     ]
+    installation = db.query(GitHubConnection).filter(
+        GitHubConnection.user_id == user.id, GitHubConnection.oauth_verified_at.is_not(None),
+    ).first()
+    installation_id = int(installation.installation_id) if installation else None
 
     for model in DELETE_ORDER:
         db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
@@ -123,6 +129,8 @@ def delete_account(db: Session, user: User) -> None:
     db.query(User).filter(User.id == user.id).delete(synchronize_session=False)
     db.commit()
 
+    if installation_id is not None and not uninstall_installation(installation_id):
+        logger.warning("GitHub App uninstall failed after account deletion")
     for path in files:
         try:
             path.unlink()

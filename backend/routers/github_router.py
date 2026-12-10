@@ -1,9 +1,12 @@
 from datetime import datetime, timezone
+from secrets import token_urlsafe
+from urllib.parse import urlencode
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from agents.career_supervisor import run_career_workflow
@@ -13,23 +16,27 @@ from models.github_evidence_model import GitHubEvidence
 from models.resume_version_model import ResumeVersion
 from models.user_model import User
 from services.github_mcp_service import (
+    INSTALL_STATE_TTL,
+    GitHubAuthorizationError,
+    authorize_installation,
     build_installation_url,
+    check_installation_state,
     create_installation_token,
     fetch_repository_evidence,
-    get_installation_details,
     github_mcp_configured,
     list_installation_repositories,
-    read_installation_state,
+    uninstall_installation,
 )
 from services.github_evidence_service import build_github_resume_proposal
 from services.resume_diff_service import build_line_changes
-from utils.auth import get_current_user
+from utils.auth import COOKIE_NAME, get_current_user, user_from_session
 
 
 from config import get_settings
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/github", tags=["GitHub evidence"])
+GITHUB_STATE_COOKIE = "careerpilot_github_state"
 
 
 class GitHubEvidenceRequest(BaseModel):
@@ -51,49 +58,91 @@ def github_status(
     current_user: User = Depends(get_current_user),
 ):
     connection = db.query(GitHubConnection).filter(
-        GitHubConnection.user_id == current_user.id
+        GitHubConnection.user_id == current_user.id,
+        GitHubConnection.oauth_verified_at.is_not(None),
     ).first()
     return {
         "configured": github_mcp_configured(),
         "connected": connection is not None,
         "account_login": connection.account_login if connection else None,
-        "provider": "Official GitHub MCP",
+        "provider": "GitHub App",
     }
 
 
 @router.post("/connect")
-def connect_github(current_user: User = Depends(get_current_user)):
+def connect_github(request: Request, response: Response, db: Session = Depends(get_db),
+                   current_user: User = Depends(get_current_user)):
+    session_token = request.cookies.get(COOKIE_NAME)
+    session_user, _ = user_from_session(db, session_token)
+    if session_user is None or session_user.id != current_user.id:
+        raise HTTPException(status_code=401, detail="Sign in from this browser before connecting GitHub.")
+    nonce = token_urlsafe(32)
     try:
-        return {"authorization_url": build_installation_url(current_user.id)}
+        url = build_installation_url(current_user.id, session_token, nonce)
     except ValueError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
+    response.set_cookie(GITHUB_STATE_COOKIE, nonce, max_age=int(INSTALL_STATE_TTL.total_seconds()),
+                        httponly=True, samesite="lax", secure=get_settings().cookie_secure, path="/")
+    return {"authorization_url": url}
 
 
 @router.get("/callback")
 def github_callback(
-    installation_id: str = Query(...),
-    state: str = Query(...),
+    request: Request,
+    installation_id: str | None = None,
+    state: str | None = None,
+    code: str | None = None,
     db: Session = Depends(get_db),
 ):
+    session_token = request.cookies.get(COOKIE_NAME)
+    nonce = request.cookies.get(GITHUB_STATE_COOKIE)
+    user, _ = user_from_session(db, session_token)
+    if user is None or not nonce or not state:
+        return _github_redirect("invalid_state")
     try:
-        user_id = read_installation_state(state)
-        installation = get_installation_details(installation_id)
-    except (ValueError, KeyError, TypeError) as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
+        check_installation_state(state, user.id, session_token, nonce)
+        if not code:
+            return _github_redirect("authorization_required")
+        if installation_id and (not installation_id.isascii() or not installation_id.isdecimal() or len(installation_id) > 20):
+            return _github_redirect("installation_not_authorized")
+        verified_id, account_login = authorize_installation(code, int(installation_id) if installation_id else None)
+    except GitHubAuthorizationError as error:
+        return _github_redirect(error.reason)
+
+    installation_id = str(verified_id)
+    previous_owner = db.query(GitHubConnection).filter(
+        GitHubConnection.installation_id == installation_id,
+        GitHubConnection.user_id != user.id,
+    ).with_for_update().first()
+    if previous_owner and previous_owner.oauth_verified_at is not None:
+        return _github_redirect("already_linked")
 
     connection = db.query(GitHubConnection).filter(
-        GitHubConnection.user_id == user_id
-    ).first()
-    if not connection:
-        connection = GitHubConnection(id=str(uuid4()), user_id=user_id)
-        db.add(connection)
+        GitHubConnection.user_id == user.id,
+    ).with_for_update().first()
+    try:
+        if previous_owner:
+            db.delete(previous_owner)
+            db.flush()
+        if not connection:
+            connection = GitHubConnection(id=str(uuid4()), user_id=user.id)
+            db.add(connection)
+        connection.installation_id = installation_id
+        connection.account_login = account_login
+        connection.oauth_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _github_redirect("already_linked")
+    return _github_redirect()
 
-    connection.installation_id = installation_id
-    connection.account_login = installation.get("account", {}).get("login")
-    db.commit()
 
-    frontend_url = get_settings().frontend_url
-    return RedirectResponse(f"{frontend_url}/profile/tailor?github=connected")
+def _github_redirect(reason: str | None = None) -> RedirectResponse:
+    frontend_url = get_settings().frontend_url.rstrip("/")
+    path = "/settings?" + urlencode({"github": "error", "reason": reason}) if reason else "/profile/tailor?github=connected"
+    response = RedirectResponse(f"{frontend_url}{path}", status_code=303, headers={"Cache-Control": "no-store"})
+    response.delete_cookie(GITHUB_STATE_COOKIE, path="/")
+    return response
 
 
 @router.get("/repositories")
@@ -265,17 +314,19 @@ def disconnect_github(
 ):
     connection = db.query(GitHubConnection).filter(
         GitHubConnection.user_id == current_user.id
-    ).first()
+    ).with_for_update().first()
+    installation_id = int(connection.installation_id) if connection and connection.oauth_verified_at is not None else None
     db.query(GitHubEvidence).filter(GitHubEvidence.user_id == current_user.id).delete()
     if connection:
         db.delete(connection)
     db.commit()
-    return {"message": "GitHub connection and cached evidence deleted."}
+    return {"uninstalled": uninstall_installation(installation_id) if installation_id is not None else False}
 
 
 def _get_connection(db, user_id):
     connection = db.query(GitHubConnection).filter(
-        GitHubConnection.user_id == user_id
+        GitHubConnection.user_id == user_id,
+        GitHubConnection.oauth_verified_at.is_not(None),
     ).first()
     if not connection:
         raise HTTPException(status_code=404, detail="Connect GitHub first.")

@@ -300,12 +300,12 @@ const SuggestionsPanel = ({
 
       {!githubStatus.configured ? (
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-          GitHub MCP is not configured on this deployment. The app needs a read-only GitHub App before students can connect.
+          Private GitHub connections are unavailable on this deployment.
         </p>
       ) : !githubStatus.connected ? (
         <>
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            Connect the official GitHub MCP and approve only the repositories CareerPilot may inspect.
+            Install the read-only GitHub App on your personal account and choose the repositories CareerPilot may inspect.
           </p>
           <button
             type="button"
@@ -868,11 +868,12 @@ const ResumeStudio = () => {
   const removeGitHubConnection = async () => {
     setGithubWorking(true);
     try {
-      await disconnectGitHub();
+      const result = await disconnectGitHub();
       setGithubStatus((current) => ({ ...current, connected: false, account_login: null }));
       setRepositories([]);
       setSelectedRepositories([]);
       setGithubProjects([]);
+      if (!result.uninstalled) setError('CareerPilot disconnected GitHub. Remove the GitHub App installation in GitHub settings.');
     } catch {
       setError('GitHub could not be disconnected.');
     } finally {

@@ -1,13 +1,24 @@
-from config import get_settings
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from urllib.parse import urlencode
 
+import httpx
 import requests
-from jose import JWTError, jwt
+from jose import JOSEError, JWTError, jwt
+
+from config import get_settings
 
 
 GITHUB_API_URL = "https://api.github.com"
 DEFAULT_MCP_URL = "https://api.githubcopilot.com/mcp/"
+GITHUB_AUTH_URL = "https://github.com/login/oauth/access_token"
+INSTALL_STATE_TTL = timedelta(minutes=15)
+
+
+class GitHubAuthorizationError(ValueError):
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(reason)
 
 
 def github_mcp_configured():
@@ -16,39 +27,93 @@ def github_mcp_configured():
         settings.github_app_id,
         settings.github_app_slug,
         settings.github_app_private_key,
+        settings.github_client_id,
+        settings.github_client_secret,
         settings.secret_key,
     )
     return all(required_values)
 
 
-def build_installation_url(user_id):
+def build_installation_url(user_id: int, session: str, nonce: str) -> str:
     if not github_mcp_configured():
-        raise ValueError("GitHub MCP is not configured on this deployment.")
+        raise ValueError("Private GitHub repositories are unavailable on this deployment.")
 
-    state = _create_state(user_id)
+    now = datetime.now(timezone.utc)
+    state = jwt.encode({
+        "user_id": user_id,
+        "purpose": "github_install",
+        "binding": _state_binding(session, nonce),
+        "iat": now,
+        "exp": now + INSTALL_STATE_TTL,
+    }, get_settings().secret_key, algorithm="HS256")
     query = urlencode({"state": state})
     return f"https://github.com/apps/{get_settings().github_app_slug}/installations/new?{query}"
 
 
-def read_installation_state(state):
+def check_installation_state(state: str, user_id: int, session: str, nonce: str) -> None:
     try:
-        payload = jwt.decode(state, get_settings().secret_key or "", algorithms=["HS256"])
-    except (JWTError, KeyError) as error:
-        raise ValueError("The GitHub connection request has expired.") from error
+        payload = jwt.decode(state, get_settings().secret_key or "", algorithms=["HS256"], options={"require_exp": True})
+    except JWTError as error:
+        raise GitHubAuthorizationError("invalid_state") from error
 
-    if payload.get("purpose") != "github_install":
-        raise ValueError("Invalid GitHub connection request.")
-    return int(payload["user_id"])
+    if (payload.get("purpose") != "github_install" or payload.get("user_id") != user_id
+            or payload.get("binding") != _state_binding(session, nonce)):
+        raise GitHubAuthorizationError("invalid_state")
 
 
-def get_installation_details(installation_id):
-    response = requests.get(
-        f"{GITHUB_API_URL}/app/installations/{installation_id}",
-        headers=_app_headers(),
-        timeout=20,
-    )
-    response.raise_for_status()
-    return response.json()
+def _state_binding(session: str, nonce: str) -> str:
+    return sha256(f"{session}:{nonce}".encode()).hexdigest()
+
+
+def authorize_installation(code: str, installation_id: int | None) -> tuple[int, str]:
+    """Use a short-lived OAuth token to prove the user owns a personal installation."""
+    settings = get_settings()
+    if not github_mcp_configured():
+        raise GitHubAuthorizationError("not_configured")
+    try:
+        with httpx.Client(timeout=8) as client:
+            token = client.post(GITHUB_AUTH_URL, headers={"Accept": "application/json"}, data={
+                "client_id": settings.github_client_id,
+                "client_secret": settings.github_client_secret,
+                "code": code,
+            }).raise_for_status().json().get("access_token")
+            if not token:
+                raise GitHubAuthorizationError("authorization_failed")
+
+            headers = _token_headers(token)
+            user = client.get(f"{GITHUB_API_URL}/user", headers=headers).raise_for_status().json()
+            page = 1
+            while True:
+                response = client.get(f"{GITHUB_API_URL}/user/installations", headers=headers,
+                                      params={"per_page": 100, "page": page}).raise_for_status()
+                for installation in response.json().get("installations", []):
+                    account = installation.get("account") or {}
+                    if (
+                        (installation_id is None or installation.get("id") == installation_id)
+                        and str(installation.get("app_id")) == settings.github_app_id
+                        and not installation.get("suspended_at")
+                        and account.get("type") == "User"
+                        and user.get("id") is not None and account.get("id") == user["id"]
+                        and account.get("login")
+                    ):
+                        return installation["id"], account["login"]
+                if "next" not in response.links:
+                    break
+                page += 1
+    except GitHubAuthorizationError:
+        raise
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError) as error:
+        raise GitHubAuthorizationError("github_unavailable") from error
+    raise GitHubAuthorizationError("installation_not_authorized")
+
+
+def uninstall_installation(installation_id: int) -> bool:
+    try:
+        with httpx.Client(timeout=8) as client:
+            response = client.delete(f"{GITHUB_API_URL}/app/installations/{installation_id}", headers=_app_headers())
+        return response.status_code in {204, 404}
+    except (httpx.HTTPError, JOSEError, ValueError, TypeError):
+        return False
 
 
 def create_installation_token(installation_id):
@@ -140,20 +205,6 @@ def _mcp_result_text(result):
         if hasattr(item, "text"):
             text_parts.append(item.text)
     return "\n".join(text_parts)
-
-
-def _create_state(user_id):
-    now = datetime.now(timezone.utc)
-    return jwt.encode(
-        {
-            "user_id": user_id,
-            "purpose": "github_install",
-            "iat": now,
-            "exp": now + timedelta(minutes=15),
-        },
-        get_settings().secret_key,
-        algorithm="HS256",
-    )
 
 
 def _app_headers():

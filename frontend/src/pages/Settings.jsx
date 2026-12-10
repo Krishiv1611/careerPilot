@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
@@ -34,8 +35,19 @@ import {
   StudioCard,
 } from '../components/studio/StudioPrimitives';
 
+const GITHUB_ERRORS = new Map([
+  ['invalid_state', 'The GitHub connection request expired or came from another session.'],
+  ['installation_not_authorized', 'GitHub did not confirm a CareerPilot installation on your personal account.'],
+  ['authorization_required', 'Authorize the GitHub App to finish connecting.'],
+  ['already_linked', 'This GitHub installation is already linked to another CareerPilot account.'],
+]);
+
 const Settings = () => {
   const { user, logout } = useAuth();
+  const [searchParams] = useSearchParams();
+  const githubConnectionError = searchParams.get('github') === 'error'
+    ? GITHUB_ERRORS.get(searchParams.get('reason')) || 'The GitHub connection could not be completed.'
+    : null;
 
   // LeetCode state
   const [leetcodeUsername, setLeetcodeUsername] = useState('');
@@ -158,6 +170,13 @@ const Settings = () => {
           Look up public profiles, export your workspace, and manage your account.
         </p>
       </header>
+
+      {githubConnectionError ? (
+        <div role="alert" className="rounded-xl border border-border bg-card p-4 text-sm">
+          <p>{githubConnectionError}</p>
+          <Link to="/profile/tailor" className="mt-2 inline-block font-semibold text-primary">Return to Resume Studio</Link>
+        </div>
+      ) : null}
 
       {/* LeetCode Connector */}
       <StudioCard variant="default" className="p-6 border-border bg-card space-y-4">
