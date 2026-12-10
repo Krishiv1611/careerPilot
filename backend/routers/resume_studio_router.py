@@ -12,6 +12,7 @@ from models.database import get_db
 from models.job_model import Job
 from models.resume_model import Resume
 from models.resume_version_model import ResumeVersion
+from models.schemas import ApplicationPackResponseModel
 from models.user_model import User
 from services.ats_pdf_service import generate_ats_pdf
 from services.cover_letter_service import generate_tailored_cover_letter
@@ -66,7 +67,7 @@ class ResumeReviewRequest(BaseModel):
     decisions: list[ResumeChangeDecision]
 
 
-@router.post("/application-pack")
+@router.post("/application-pack", response_model=ApplicationPackResponseModel)
 def get_application_pack(
     payload: ApplicationPackRequest,
     current_user: User = Depends(get_current_user),

@@ -499,9 +499,9 @@ const Applications = () => {
                             type="button"
                             onClick={() => setPackTarget({ job, application: app })}
                             className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted hover:bg-muted px-2 py-1 text-[11px] font-bold text-foreground transition cursor-pointer"
-                            title="1-Click Complete Application Pack (Cover Letter + Resume + Outreach)"
+                            title="Application pack"
                           >
-                            📦 Pack
+                            Pack
                           </button>
 
                           {/* Recruiter Outreach */}
@@ -545,9 +545,9 @@ const Applications = () => {
                               type="button"
                               onClick={() => handleDownloadSubmittedResume(app.resume_version_id)}
                               className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
-                              title="Download linked resume PDF"
+                              title="Download linked resume"
                             >
-                              <Download className="h-3 w-3 text-muted-foreground" /> PDF
+                              <Download className="h-3 w-3 text-muted-foreground" /> Resume
                             </button>
                           )}
                         </div>
@@ -745,9 +745,9 @@ const ApplicationDetail = ({
             variant="primary"
             size="sm"
             onClick={() => onOpenPack(job, application)}
-            title="1-Click Complete Application Pack"
+            title="Application pack"
           >
-            📦 Application Pack
+            Application Pack
           </StudioButton>
 
           <StudioButton
@@ -1335,7 +1335,6 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [packData, setPackData] = useState(null);
-  const [resumeText, setResumeText] = useState('');
   const [candidateName, setCandidateName] = useState('Candidate');
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [copiedKey, setCopiedKey] = useState(null);
@@ -1372,7 +1371,6 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
           (effectiveResume ? effectiveResume.trim().split('\n')[0].replace(/[^a-zA-Z\s.-]/g, '').trim() : '') ||
           'Candidate';
 
-        setResumeText(effectiveResume);
         setCandidateName(name);
 
         const pack = await getApplicationPack({
@@ -1492,7 +1490,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
             <div className="text-center">
               <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
               <p className="mt-3 text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
-                Generating truth-guarded cover letter, outreach &amp; screening prompts...
+                Loading the application templates…
               </p>
             </div>
           </div>
@@ -1502,25 +1500,25 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
           </div>
         ) : packData && (
           <div className="mt-5 space-y-6">
-            {/* Top Bar: 1-Click Harvard ATS PDF */}
+            {/* Linked resume download */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-border bg-muted p-4">
               <div>
                 <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                   <FileText className="h-4 w-4 text-primary" />
-                  Harvard ATS-Formatted Resume
+                  Linked resume version
                 </h3>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Single-column standard ATS template optimized for screening software.
+                  {application?.resume_version_id ? 'Download the approved version linked to this application.' : 'Link an approved version from your application details.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleDownloadPdf}
-                disabled={downloadingPdf || !resumeText.trim()}
+                disabled={downloadingPdf || !application?.resume_version_id}
                 className="inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2.5 text-xs font-bold text-primary-foreground transition disabled:opacity-50 shrink-0 cursor-pointer"
               >
                 {downloadingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                {downloadingPdf ? 'Generating PDF...' : 'Download Harvard ATS PDF'}
+                {downloadingPdf ? 'Downloading…' : 'Download resume'}
               </button>
             </div>
 
@@ -1530,10 +1528,10 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                 <div>
                   <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-primary" />
-                    Truth-Guarded Tailored Cover Letter
+                    Cover letter template
                   </h3>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    3-paragraph letter grounded exclusively in your verified technical skills.
+                    Edit this draft before sharing it.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1569,7 +1567,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                     Multi-Channel Outreach Toolkit
                   </h3>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    High-conversion outreach tailored for each networking and recruiting channel.
+                    Drafts for LinkedIn, alumni outreach, and email.
                   </p>
                 </div>
 
@@ -1751,14 +1749,14 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-bold text-foreground">
-                      High-Frequency ATS Screening Questions &amp; Answers
+                      Screening question guidance
                     </h3>
                     <span className="rounded-full bg-muted border border-border px-2.5 py-0.5 text-xs font-mono font-bold text-foreground">
-                      {packData.screening_answers?.length || 0} Questions
+                      {packData.screening_guidance?.length || 0} Questions
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Grounded answers tailored to your tech stack for 1-click ATS application form pasting.
+                    Use these prompts to write answers from your own experience.
                   </p>
                 </div>
                 {screeningDrawerOpen ? (
@@ -1770,7 +1768,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
 
               {screeningDrawerOpen && (
                 <div className="mt-4 space-y-3 pt-3 border-t border-border">
-                  {(packData.screening_answers || []).map((item, index) => (
+                  {(packData.screening_guidance || []).map((item, index) => (
                     <div key={index} className="rounded-xl border border-border bg-muted p-3.5 space-y-2">
                       <div className="flex items-start justify-between gap-3">
                         <p className="text-xs font-bold text-foreground">
@@ -1778,7 +1776,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                         </p>
                         <button
                           type="button"
-                          onClick={() => copyToClipboard(item.answer, `screen-${index}`, 'Copied screening prompt')}
+                          onClick={() => copyToClipboard(item.how_to_answer, `screen-${index}`, 'Copied screening prompt')}
                           className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-[11px] font-bold text-foreground hover:bg-muted transition shrink-0 cursor-pointer"
                         >
                           {copiedKey === `screen-${index}` ? (
@@ -1793,7 +1791,7 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
                         </button>
                       </div>
                       <p className="text-xs leading-relaxed text-foreground bg-card p-2.5 rounded-lg border border-border">
-                        {item.answer}
+                        {item.how_to_answer}
                       </p>
                     </div>
                   ))}

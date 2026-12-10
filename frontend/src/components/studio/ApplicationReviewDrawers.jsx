@@ -4,7 +4,7 @@ import { ArrowUpRight, ClipboardList, Loader2, MessageSquareText } from 'lucide-
 
 import { apiErrorMessage } from '../../app/api-errors';
 import { isClosedApplication } from '../../app/application-pipeline';
-import { computeFitReport, getApplicationAutopsy, getFitReport, getResumeDefenseStressTest } from '../../services/api';
+import { computeFitReport, getApplicationAutopsy, getApplicationPracticeTopics, getFitReport } from '../../services/api';
 import FitReport from './FitReport';
 import { StudioMotionDrawer } from './StudioPrimitives';
 
@@ -146,20 +146,20 @@ export function ApplicationGapReview({ job, application, onClose }) {
 
 export function ApplicationInterviewPractice({ job, application, onClose }) {
   return (
-    <ApplicationReviewDrawer job={job} applicationId={application.id} onClose={onClose} title="Interview practice" load={getResumeDefenseStressTest}>
+    <ApplicationReviewDrawer job={job} applicationId={application.id} onClose={onClose} title="Practice topics" load={getApplicationPracticeTopics}>
       {(practice) => (
         <div className="space-y-6">
           <Sources context={practice.context} />
           <section>
-            <h4 className="flex items-center gap-2 font-semibold"><MessageSquareText className="size-4 text-primary" /> Practice questions</h4>
+            <h4 className="flex items-center gap-2 font-semibold"><MessageSquareText className="size-4 text-primary" /> Suggested prompts</h4>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {practice.drill_down_questions.length
-                ? 'Answer in your own words using a project you worked on. Open a question for an answer checklist.'
-                : 'Add a resume or job description to generate questions for this application.'}
+              {practice.topics.length
+                ? 'These prompts use topics found in the resume or job description. Open one to see what to cover.'
+                : 'Add a resume or job description to see practice topics.'}
             </p>
             {!practice.context.resume_source && <Link className="mt-3 inline-block text-sm font-semibold text-primary" to="/profile" onClick={onClose}>Add a resume</Link>}
             <div className="mt-4 space-y-3">
-              {practice.drill_down_questions.map((item) => (
+              {practice.topics.map((item) => (
                 <details key={item.topic} className="rounded-2xl border border-border bg-card">
                   <summary className="cursor-pointer break-words px-4 py-3.5 text-sm font-semibold leading-relaxed">{item.question}</summary>
                   <div className="space-y-3 border-t border-border px-4 py-4 text-sm leading-relaxed">

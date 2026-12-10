@@ -119,7 +119,7 @@ export const deleteApplication = async (appId) => {
     return response.data;
 };
 
-export const getResumeDefenseStressTest = async (applicationId) => {
+export const getApplicationPracticeTopics = async (applicationId) => {
     const response = await api.post(`/applications/${applicationId}/stress-test`);
     return response.data;
 };

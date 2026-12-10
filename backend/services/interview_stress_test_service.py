@@ -48,7 +48,7 @@ PRACTICE_TOPICS = (
 
 
 def generate_resume_defense_matrix(resume_text: str, job_description: str, company: str = "") -> dict:
-    """Build practice questions tied to text provided by the candidate or job posting."""
+    """Select practice topics and prompts using the resume and job posting text."""
     resume_lines = _source_lines(resume_text)
     job_lines = _source_lines(job_description)
     questions = []
@@ -83,7 +83,8 @@ def generate_resume_defense_matrix(resume_text: str, job_description: str, compa
             ),
         })
 
-    return {"company": company or None, "drill_down_questions": questions[:5]}
+    return {"kind": "practice_topics", "provenance": "rule:topic-detector-v1", "company": company or None,
+            "topics": questions[:5]}
 
 
 def _source_lines(text: str) -> list[str]:

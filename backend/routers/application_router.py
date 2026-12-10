@@ -15,6 +15,7 @@ from models.schemas import (
     ApplicationResumeLinkModel,
     ApplicationResponseModel,
     ApplicationStatusUpdateModel,
+    PracticeTopicsResponseModel,
 )
 from models.user_model import User
 from models.user_job_model import UserJob
@@ -203,7 +204,7 @@ def delete_application(
     return {"message": "Application deleted successfully"}
 
 
-@router.post("/{application_id}/stress-test")
+@router.post("/{application_id}/stress-test", response_model=PracticeTopicsResponseModel)
 def stress_test_application(
     application_id: str,
     db: Session = Depends(get_db),

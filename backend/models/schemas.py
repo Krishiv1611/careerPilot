@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -68,6 +68,43 @@ class ApplicationDetailsUpdateModel(BaseModel):
 
 class ApplicationResumeLinkModel(BaseModel):
     resume_version_id: str = Field(min_length=1, max_length=64)
+
+
+class ScreeningGuidanceModel(BaseModel):
+    question: str
+    how_to_answer: str
+
+
+class OutreachEmailModel(BaseModel):
+    subject: str
+    body: str
+
+
+class ApplicationPackResponseModel(BaseModel):
+    provenance: Literal["template"]
+    cover_letter_text: str
+    outreach_note_300: str
+    linkedin_connection_note: str
+    alumni_casual_note: str
+    cold_email_pitch: OutreachEmailModel
+    character_count: int
+    screening_guidance: list[ScreeningGuidanceModel]
+
+
+class PracticeTopicModel(BaseModel):
+    topic: str
+    question: str
+    resume_excerpt: str | None
+    job_excerpt: str | None
+    answer_checklist: list[str]
+
+
+class PracticeTopicsResponseModel(BaseModel):
+    kind: Literal["practice_topics"]
+    provenance: Literal["rule:topic-detector-v1"]
+    company: str | None = None
+    topics: list[PracticeTopicModel]
+    context: dict[str, str | None]
 
 
 class ApplicationJobSummary(BaseModel):

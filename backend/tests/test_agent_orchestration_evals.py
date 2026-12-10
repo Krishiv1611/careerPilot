@@ -75,11 +75,11 @@ class AgentOrchestrationEvalsTests(TestCase):
                 self.assertEqual(candidate, pitch["body"].strip().splitlines()[-1])
 
                 # 4. Screening answers coherence
-                self.assertIn("screening_answers", pack)
-                self.assertEqual(len(pack["screening_answers"]), 3)
-                for qa in pack["screening_answers"]:
+                self.assertIn("screening_guidance", pack)
+                self.assertEqual(len(pack["screening_guidance"]), 3)
+                for qa in pack["screening_guidance"]:
                     self.assertTrue(len(qa["question"]) > 0)
-                    self.assertTrue(len(qa["answer"]) > 0)
+                    self.assertTrue(len(qa["how_to_answer"]) > 0)
 
     # -------------------------------------------------------------------------
     # 3. Practice questions link to the actual application inputs
@@ -88,7 +88,7 @@ class AgentOrchestrationEvalsTests(TestCase):
         resume = "Used Docker for local development.\nBuilt internal endpoints with FastAPI."
         posting = "Requirements: FastAPI and PostgreSQL experience."
         results = generate_resume_defense_matrix(resume, posting, company="Stripe")
-        questions = results["drill_down_questions"]
+        questions = results["topics"]
 
         self.assertEqual(["apis", "containers", "databases"], [item["topic"] for item in questions])
         self.assertIn(questions[0]["resume_excerpt"], resume)

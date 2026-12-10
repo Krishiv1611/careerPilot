@@ -192,4 +192,4 @@ class ApplicationOwnershipTests(TestCase):
         self.assertEqual("application_version", review["context"]["job_description_source"])
         self.assertEqual("application_version", review["context"]["resume_source"])
         self.assertEqual(review["context"], practice["context"])
-        self.assertEqual("Built APIs with FastAPI.", practice["drill_down_questions"][0]["resume_excerpt"])
+        self.assertEqual("Built APIs with FastAPI.", practice["topics"][0]["resume_excerpt"])
