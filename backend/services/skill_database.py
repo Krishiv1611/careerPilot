@@ -14,7 +14,7 @@ SKILL_VOCAB = [
     # -----------------------------
     "html", "css", "sass", "bootstrap",
     "react", "next.js", "angular", "vue", "svelte",
-    "node", "express", "fastapi", "django", "flask", "spring boot",
+    "node", "express", "fastapi", "django", "flask", "spring", "spring boot",
     "jquery", "redux", "tailwind",
 
     # -----------------------------
@@ -104,7 +104,7 @@ SKILL_CATEGORIES = {
     "web_development": [
         "html", "css", "sass", "bootstrap",
         "react", "next.js", "angular", "vue", "svelte",
-        "node", "express", "fastapi", "django", "flask", "spring boot",
+        "node", "express", "fastapi", "django", "flask", "spring", "spring boot",
         "jquery", "redux", "tailwind"
     ],
 

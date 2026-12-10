@@ -13,6 +13,7 @@ def repair(db: Session) -> int:
     fixed = 0
     for job in db.query(Job).filter(Job.description.like("%&lt;%")).all():
         job.description = html_to_text(job.description)
+        job.job_health = None
         fixed += 1
     db.commit()
     return fixed

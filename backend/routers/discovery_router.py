@@ -10,7 +10,7 @@ from models.job_model import Job
 from models.user_model import User
 from services import usage
 from services.job_discovery_service import run_job_search
-from services.job_reality_service import audit_job_reality
+from services.job_reality_service import audit_posting, get_posting_checks
 from services.user_job_service import MANUAL_JOB_SOURCE, set_user_job_state
 from utils.auth import get_current_user
 
@@ -55,6 +55,10 @@ def _save_jobs(db, jobs, user_id):
         ).first()
 
         if existing_job:
+            if existing_job.job_health is None or any(
+                getattr(existing_job, field) != job.get(field) for field in ("title", "company", "description")
+            ):
+                existing_job.job_health = audit_posting(job)
             existing_job.title = job["title"]
             existing_job.company = job["company"]
             existing_job.location = job.get("location")
@@ -79,6 +83,7 @@ def _save_jobs(db, jobs, user_id):
             experience_level=job.get("experience_level"),
             skills=job.get("skills") or [],
             description=job.get("description"),
+            job_health=audit_posting(job),
             salary_range=job.get("salary_range"),
             url=job["url"],
             source=", ".join(job.get("sources") or [job.get("source")]),
@@ -96,11 +101,6 @@ def _save_jobs(db, jobs, user_id):
 
 
 def _job_response(record, discovery_data, user_state):
-    health = audit_job_reality(
-        record.title or "",
-        record.description or "",
-        company=record.company or "",
-    )
     return {
         "id": record.id,
         "title": record.title,
@@ -118,7 +118,7 @@ def _job_response(record, discovery_data, user_state):
         "posted_date": record.posted_date.isoformat() if record.posted_date else None,
         "fetched_at": record.fetched_at,
         "user_state": user_state,
-        "job_health": health,
+        "job_health": get_posting_checks(record),
     }
 
 

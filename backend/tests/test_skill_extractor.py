@@ -12,6 +12,23 @@ from services.skill_extractor import SkillExtractor
 
 
 class SkillExtractorTests(TestCase):
+    def test_lowercase_go_in_prose_not_a_skill(self):
+        skills, _ = SkillExtractor().extract_skills("We go above and beyond to express swift results each spring, reducing rust.")
+        self.assertFalse({"go", "express", "swift", "spring", "rust"} & set(skills))
+
+    def test_go_in_skill_list_detected(self):
+        extractor = SkillExtractor()
+        for text in ("Skills: Python, Go, SQL", "Skills\n- Go\n- Python", "We build services in Go", "Golang experience"):
+            with self.subTest(text=text):
+                self.assertIn("go", extractor.extract_skills(text)[0])
+
+    def test_c_plus_plus_not_c(self):
+        extractor = SkillExtractor()
+        skills, _ = extractor.extract_skills("Expertise in C++ and C#")
+        self.assertIn("c++", skills)
+        self.assertNotIn("c", skills)
+        self.assertIn("c", extractor.extract_skills("Skills: C/C++, Python")[0])
+
     def test_initializes_without_provider_key_for_deterministic_extraction(self):
         with patch.dict(os.environ, {"GOOGLE_API_KEY": ""}):
             extractor = SkillExtractor()

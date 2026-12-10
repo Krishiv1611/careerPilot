@@ -54,8 +54,9 @@ function PostingSource({ status }) {
 }
 
 function PostingChecklist({ health }) {
-  const cautions = health.red_flags || [];
-  const details = health.green_flags || [];
+  const checks = health.checks ?? [];
+  const cautions = checks.filter(({ status }) => status !== 'ok');
+  const details = checks.filter(({ status }) => status === 'ok');
 
   return (
     <section className="rounded-2xl border border-border bg-muted p-5">
@@ -69,7 +70,9 @@ function PostingChecklist({ health }) {
           <dd className="mt-1 text-foreground">
             {cautions.length > 0 ? (
               <ul className="list-disc space-y-1 pl-5">
-                {cautions.map((item) => <li key={item}>{item}</li>)}
+                {cautions.map(({ id, label, evidence }) => (
+                  <li key={id}>{evidence ? <><q>{evidence}</q>{' '}</> : null}{label}</li>
+                ))}
               </ul>
             ) : 'No checklist items were flagged in the available text.'}
           </dd>
@@ -79,7 +82,7 @@ function PostingChecklist({ health }) {
             <dt className="font-semibold text-foreground">Details mentioned</dt>
             <dd className="mt-1">
               <ul className="list-disc space-y-1 pl-5 text-foreground">
-                {details.map((item) => <li key={item}>{item}</li>)}
+                {details.map(({ id, label }) => <li key={id}>{label}</li>)}
               </ul>
             </dd>
           </div>
@@ -181,7 +184,7 @@ const EmptySavedState = ({ onBrowse }) => (
 const JobCard = ({ job, active, onSelect, onToggleSave, onOpenPack, updatingState }) => {
   const shouldReduceMotion = useReducedMotion();
   const isSaved = job.user_state === 'saved';
-  const checklistItems = job.job_health?.red_flags?.length ?? 0;
+  const checklistItems = job.job_health?.checks?.filter(({ status }) => status === 'flag').length ?? 0;
 
   return (
     <StudioCard

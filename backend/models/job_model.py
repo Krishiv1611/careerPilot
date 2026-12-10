@@ -19,6 +19,7 @@ class Job(Base):
 
     skills = Column(JSON, nullable=True)         # LIST
     description = Column(Text, nullable=True)
+    job_health = Column(JSON, nullable=True)
 
     salary_range = Column(String, nullable=True)
     url = Column(String, nullable=True)

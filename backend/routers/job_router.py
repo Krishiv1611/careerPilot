@@ -13,6 +13,7 @@ from models.resume_model import Resume
 from models.user_job_model import UserJob
 from models.schemas import JobResponseModel
 from models.user_model import User
+from services.job_reality_service import audit_posting, get_posting_checks
 from services.matching_service import match_resume_to_job
 from services.user_job_service import MANUAL_JOB_SOURCE, find_user_job, set_user_job_state, should_show_user_job
 from utils.auth import get_current_user
@@ -55,6 +56,7 @@ def add_custom_job(
         company=request.company,
         location=request.location or None,
         description=request.description,
+        job_health=audit_posting(request.model_dump(include={"title", "company", "description"})),
         url=str(request.url) if request.url else None,
         source=MANUAL_JOB_SOURCE,
         verification_status="user_entered",
@@ -193,13 +195,6 @@ def _get_user_job(db, job_id, user_id):
 
 
 def _job_response(job, user_state):
-    from services.job_reality_service import audit_job_reality
-
-    health = audit_job_reality(
-        job.title or "",
-        job.description or "",
-        company=job.company or "",
-    )
     legacy_manual_entry = job.source == MANUAL_JOB_SOURCE and job.verification_status == "verified_user"
     url = job.url
     if legacy_manual_entry and (url or "").startswith("https://custom-job.local/"):
@@ -220,5 +215,5 @@ def _job_response(job, user_state):
         "verification_status": "user_entered" if legacy_manual_entry else job.verification_status,
         "fetched_at": job.fetched_at,
         "user_state": user_state,
-        "job_health": health,
+        "job_health": get_posting_checks(job),
     }

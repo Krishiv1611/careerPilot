@@ -21,7 +21,7 @@ export const applySavedJobState = (savedJobs, updatedJob) => {
 export function filterJobsByChecklist(jobs, filterMode = 'all') {
   if (!Array.isArray(jobs)) return [];
   if (filterMode === 'caution') {
-    return jobs.filter((job) => job.job_health?.red_flags?.length > 0);
+    return jobs.filter((job) => job.job_health?.checks?.some(({ status }) => status === 'flag'));
   }
   return jobs;
 }

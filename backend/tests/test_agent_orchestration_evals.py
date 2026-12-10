@@ -8,7 +8,7 @@ sys.path.insert(0, str(BACKEND_ROOT))
 from services.application_autopsy_service import run_application_autopsy
 from services.cover_letter_service import generate_tailored_cover_letter
 from services.interview_stress_test_service import generate_resume_defense_matrix
-from services.job_reality_service import audit_job_reality
+from services.job_reality_service import audit_posting
 from services.recruiter_xray_service import analyze_recruiter_xray
 
 
@@ -128,83 +128,33 @@ class AgentOrchestrationEvalsTests(TestCase):
         self.assertEqual("/growth?skill=docker", review["gaps"][0]["blueprint"]["url"])
 
     # -------------------------------------------------------------------------
-    # 5. Job Reality Audit Score Boundedness, Detected Tech & Safety Warnings
+    # 5. Posting checklist evidence across high-variance descriptions
     # -------------------------------------------------------------------------
-    def test_job_reality_audit_boundedness_tech_count_and_warnings(self):
-        """Verify role health score boundedness (0-100), detected_tech_count,
-        and ghost job / burnout / disguised role warning detection."""
-        allowed_verdicts = {"High Quality", "Proceed with Caution", "High-Risk Post"}
-
-        # 1. Normal Healthy Role
-        healthy_res = audit_job_reality(
-            title="Junior Software Engineer",
-            description=(
+    def test_posting_checklist_reports_evidence_for_each_check(self):
+        cases = [
+            ("Junior Software Engineer", "Stripe", (
                 "Join Stripe's engineering team as a Junior Software Engineer. We provide structured mentorship "
                 "by senior engineers to help you grow. In this role, you will build and maintain backend services "
                 "using Python and FastAPI. We offer comprehensive health insurance, learning budget, flexible hours, "
                 "and an inclusive engineering culture with standard 40-hour work weeks."
-            ),
-            company="Stripe",
-        )
-        self.assertGreaterEqual(healthy_res["role_health_score"], 0)
-        self.assertLessEqual(healthy_res["role_health_score"], 100)
-        self.assertEqual("High Quality", healthy_res["health_verdict"])
-        self.assertIsInstance(healthy_res["detected_tech_count"], int)
-        self.assertGreaterEqual(healthy_res["detected_tech_count"], 1)
-        self.assertEqual("Low", healthy_res["ghost_job_risk"])
-
-        # 2. Limited posting details and employer visibility
-        ghost_res = audit_job_reality(
-            title="Developer",
-            description="Confidential agency looking for talent.",
-            company="Confidential",
-        )
-        self.assertGreaterEqual(ghost_res["role_health_score"], 0)
-        self.assertLessEqual(ghost_res["role_health_score"], 100)
-        self.assertIn(ghost_res["health_verdict"], allowed_verdicts)
-        self.assertEqual("High", ghost_res["ghost_job_risk"])
-        posting_details = " ".join(ghost_res["red_flags"])
-        self.assertIn("under 35 words", posting_details)
-        self.assertIn("Confirm who is hiring", posting_details)
-
-        # 3. Burnout Culture & Toxic Patterns
-        burnout_res = audit_job_reality(
-            title="Rockstar Developer",
-            description=(
+            ), "ok", {"mentorship", "health_insurance", "learning_support", "flexible_hours"}),
+            ("Developer", "Confidential", "Confidential agency looking for talent.",
+             "flag", {"description_short", "confidential_employer"}),
+            ("Rockstar Developer", "Chaos Corp", (
                 "Fast-paced environment! We work hard, play hard and wear many hats. "
                 "Weekend availability and 24/7 support required during urgent hiring crunch time."
-            ),
-            company="Chaos Corp",
-        )
-        self.assertGreaterEqual(burnout_res["role_health_score"], 0)
-        self.assertLessEqual(burnout_res["role_health_score"], 100)
-        self.assertEqual("High-Risk Post", burnout_res["health_verdict"])
-        # Should flag burnout phrases
-        red_flags_str = " ".join(burnout_res["red_flags"]).lower()
-        self.assertIn("work hard, play hard", red_flags_str)
-        self.assertIn("wear many hats", red_flags_str)
-        self.assertIn("weekend availability", red_flags_str)
-
-        # 4. Disguised Non-Engineering Role
-        disguised_res = audit_job_reality(
-            title="Tech Trainee",
-            description="Lead generation and telecalling clients with 100% commission compensation.",
-            company="Sales Hub",
-        )
-        self.assertEqual("High-Risk Post", disguised_res["health_verdict"])
-        flags_str = " ".join(disguised_res["red_flags"]).lower()
-        self.assertTrue("commission" in flags_str or "telecalling" in flags_str)
-
-        # 5. Junior Tech Stack Overload
-        overload_res = audit_job_reality(
-            title="Junior Software Engineer",
-            description=(
+            ), "flag", {"work_hard_play_hard", "many_hats", "weekend_availability"}),
+            ("Tech Trainee", "Sales Hub", "Lead generation and telecalling clients with 100% commission compensation.",
+             "flag", {"lead_generation", "cold_calling", "commission_pay"}),
+            ("Junior Software Engineer", "Overload Inc", (
                 "Entry level graduate role: Must know Python, Java, C++, Go, Rust, React, Angular, Vue, "
                 "FastAPI, Docker, Kubernetes, AWS, GCP, Azure, PostgreSQL, Redis, Kafka, and GraphQL."
-            ),
-            company="Overload Inc",
-        )
-        self.assertGreaterEqual(overload_res["detected_tech_count"], 10)
-        overload_flags = " ".join(overload_res["red_flags"]).lower()
-        self.assertIn("technologies", overload_flags)
-        self.assertIn("which ones are required", overload_flags)
+            ), "flag", {"many_technologies"}),
+        ]
+        for title, company, description, status, expected in cases:
+            with self.subTest(company=company):
+                audit = audit_posting({"title": title, "description": description, "company": company})
+                self.assertEqual({"checks"}, set(audit))
+                matching = {item["id"]: item["evidence"] for item in audit["checks"] if item["status"] == status}
+                self.assertTrue(expected <= matching.keys())
+                self.assertTrue(all(matching[check] for check in expected))

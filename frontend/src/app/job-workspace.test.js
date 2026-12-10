@@ -112,9 +112,10 @@ test('the checklist filter uses detected items instead of a quality threshold', 
   const { filterJobsByChecklist } = module;
 
   const jobs = [
-    { id: '1', job_health: { red_flags: [] } },
-    { id: '2', job_health: { red_flags: ['Ask about weekend availability.'], role_health_score: 80 } },
+    { id: '1', job_health: { checks: [{ status: 'ok', label: 'Health insurance' }] } },
+    { id: '2', job_health: { checks: [{ status: 'flag', label: 'Ask about weekend availability.' }] } },
     { id: '3' },
+    { id: '4', job_health: { checks: [{ status: 'unknown', label: 'Description unavailable' }] } },
   ];
 
   assert.deepEqual(filterJobsByChecklist(jobs, 'all'), jobs);
