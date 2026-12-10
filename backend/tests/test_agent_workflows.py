@@ -19,9 +19,11 @@ class CareerAgentWorkflowTests(TestCase):
             "The CareerPilot multi-agent workflow entry point is missing.",
         )
 
-    def test_supervisor_routes_job_discovery_to_the_job_agent(self):
+    def test_job_search_keeps_real_postings_and_drops_editorial_pages(self):
+        from services.job_discovery_service import run_job_search
+
         def provider(_query):
-            return ([
+            return {"jobs": [
                 {
                     "title": "Graduate Python Developer",
                     "company": "Acme",
@@ -37,22 +39,12 @@ class CareerAgentWorkflowTests(TestCase):
                     "url": "https://www.linkedin.com/pulse/find-graduate-job",
                     "source": "Test provider",
                 },
-            ], None)
+            ], "failed_sources": []}
 
-        result = run_career_workflow({
-            "task": "discover_jobs",
-            "role": "Python developer",
-            "location": "Bengaluru",
-            "employment_type": "full-time",
-            "providers": [provider],
-        })
+        result = run_job_search("Python developer", None, "full-time", providers=[provider])
 
-        self.assertEqual("job_discovery_agent", result["handled_by"])
-        self.assertEqual(1, len(result["job_search_result"]["jobs"]))
-        self.assertEqual(
-            "Graduate Python Developer",
-            result["job_search_result"]["jobs"][0]["title"],
-        )
+        self.assertEqual(1, len(result["jobs"]))
+        self.assertEqual("Graduate Python Developer", result["jobs"][0]["title"])
 
     def test_supervisor_routes_resume_analysis_to_the_evidence_agent(self):
         result = run_career_workflow({

@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -50,22 +51,11 @@ class ATSFeedServiceTests(TestCase):
         job = normalize_ats_posting(raw_gh, provider="greenhouse", company="Uber")
         self.assertIsNone(job)
 
-    @patch("services.ats_feed_service._fetch_json_endpoint")
-    def test_fetch_direct_ats_jobs_aggregates_fresher_roles(self, mock_fetch):
-        mock_fetch.return_value = [
-            {
-                "id": "item-1",
-                "text": "Software Engineering Intern",
-                "categories": {"location": "San Francisco", "commitment": "Internship"},
-                "descriptionPlain": "Summer 2027 SWE internship. Python and algorithms.",
-                "hostedUrl": "https://jobs.lever.co/openai/item-1",
-            }
-        ]
-        results = fetch_direct_ats_jobs(query="software", limit=5)
-        self.assertTrue(len(results) > 0)
-        self.assertEqual("verified_ats", results[0]["verification_status"])
-        self.assertEqual("Software Engineering Intern", results[0]["title"])
-
+    def test_verified_postings_bypass_web_training_filter(self):
+        raw = lever_item("lever-123", "Junior Software Engineer")
+        raw["descriptionPlain"] += " This role maintains our registration fee processing service."
+        job = normalize_ats_posting(raw, "lever", "Example")
+        self.assertIsNotNone(job)
 
 import json as _json
 
@@ -134,3 +124,95 @@ class HtmlToTextTests(TestCase):
     def test_scripts_dropped_and_entities_decoded(self):
         from services.html_text import html_to_text
         self.assertEqual("Tom & Jerry ₹5", html_to_text("<script>x()</script><b>Tom &amp; Jerry</b> &#8377;5"))
+
+
+import httpx as _httpx
+
+
+def lever_item(posting_id, title, location="Bengaluru"):
+    return {"id": posting_id, "text": title, "categories": {"location": location},
+            "descriptionPlain": "Python, SQL. 0-1 years experience.",
+            "hostedUrl": f"https://jobs.lever.co/x/{posting_id}"}
+
+
+class DirectBoardFetchTests(TestCase):
+    BOARDS = [
+        {"provider": "lever", "company": "Alpha", "board": "alpha"},
+        {"provider": "lever", "company": "Beta", "board": "beta"},
+        {"provider": "lever", "company": "Gamma", "board": "gamma"},
+    ]
+
+    def _transport(self, responses):
+        def handler(request):
+            board = request.url.path.rstrip("/").split("/")[-1]
+            status, body = responses[board]
+            return _httpx.Response(status, json=body)
+        return _httpx.MockTransport(handler)
+
+    def test_round_robin_limits_one_company(self):
+        responses = {
+            "alpha": (200, [lever_item(f"a{i}", "Python Developer") for i in range(10)]),
+            "beta": (200, [lever_item("b1", "Python Developer")]),
+            "gamma": (200, []),
+        }
+        result = fetch_direct_ats_jobs({"role": "python developer", "location": None}, limit=4,
+                                       boards=self.BOARDS, transport=self._transport(responses))
+        self.assertEqual(["Alpha", "Beta", "Alpha", "Alpha"], [job["company"] for job in result["jobs"]])
+
+    def test_failed_board_reported_not_swallowed(self):
+        responses = {"alpha": (404, {}), "beta": (200, [lever_item("b1", "Python Developer")]), "gamma": (500, {})}
+        with self.assertLogs("services.ats_feed_service", level="WARNING"):
+            result = fetch_direct_ats_jobs({"role": "python developer"}, boards=self.BOARDS,
+                                           transport=self._transport(responses))
+        self.assertEqual(["Alpha", "Gamma"], sorted(result["failed_sources"]))
+        self.assertEqual(["Beta"], [job["company"] for job in result["jobs"]])
+
+    def test_timed_out_board_does_not_delay_completed_results(self):
+        release_board = Event()
+        slow_board_finished = Event()
+        self.addCleanup(release_board.set)
+
+        def handler(request):
+            if request.url.path.endswith("/alpha"):
+                release_board.wait(timeout=2)
+                slow_board_finished.set()
+                return _httpx.Response(200, json=[])
+            return _httpx.Response(200, json=[lever_item("b1", "Python Developer")])
+
+        with patch("services.ats_feed_service.OVERALL_TIMEOUT_S", 0.2):
+            result = fetch_direct_ats_jobs(
+                {"role": "python developer"}, boards=self.BOARDS[:2],
+                transport=_httpx.MockTransport(handler),
+            )
+
+        self.assertFalse(slow_board_finished.is_set())
+        self.assertEqual(["Alpha"], result["failed_sources"])
+        self.assertEqual(["b1"], [job["provider_job_id"] for job in result["jobs"]])
+
+    def test_filters_by_role_title_and_location(self):
+        responses = {
+            "alpha": (200, [lever_item("a1", "Python Developer", "Pune"),
+                            lever_item("a2", "Python Developer", "Toronto"),
+                            lever_item("a3", "Product Designer", "Pune")]),
+            "beta": (200, []), "gamma": (200, []),
+        }
+        result = fetch_direct_ats_jobs({"role": "python developer", "location": "Pune"}, boards=self.BOARDS,
+                                       transport=self._transport(responses))
+        self.assertEqual(["a1"], [job["provider_job_id"] for job in result["jobs"]])
+
+    def test_ashby_secondary_locations_match_the_query(self):
+        board = {"provider": "ashby", "company": "Alpha", "board": "alpha"}
+        posting = load("ashby_job.json")
+        posting["secondaryLocations"] = [{"location": "Pune"}]
+        result = fetch_direct_ats_jobs(
+            {"role": posting["title"], "location": "Pune"}, boards=[board],
+            transport=self._transport({"alpha": (200, {"jobs": [posting]})}),
+        )
+        self.assertEqual([posting["id"]], [job["provider_job_id"] for job in result["jobs"]])
+
+    def test_registry_has_no_known_dead_lever_boards(self):
+        from services.ats_feed_service import BOARD_REGISTRY
+        lever = {entry["company"] for entry in BOARD_REGISTRY if entry["provider"] == "lever"}
+        self.assertFalse({"Stripe", "Figma", "Cloudflare"} & lever)
+        greenhouse = {entry["company"] for entry in BOARD_REGISTRY if entry["provider"] == "greenhouse"}
+        self.assertTrue({"Stripe", "Figma", "Cloudflare"} <= greenhouse)

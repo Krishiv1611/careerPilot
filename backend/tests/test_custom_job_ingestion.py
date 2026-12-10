@@ -125,8 +125,8 @@ class CustomJobEndpointTests(TestCase):
             "source": "Tavily",
             "url": url,
         }
-        with patch("routers.discovery_router.run_career_workflow") as workflow:
-            workflow.return_value = {"job_search_result": {"jobs": [provider_job]}}
+        with patch("routers.discovery_router.run_job_search") as search:
+            search.return_value = {"jobs": [provider_job], "warnings": []}
             response = self.client.post("/discovery/search", json={"query": "API engineer"})
         self.assertEqual(200, response.status_code, response.text)
         self.assertNotEqual(manual_job["id"], response.json()["jobs"][0]["id"])

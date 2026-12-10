@@ -133,17 +133,17 @@ class JobDiscoveryServiceTests(TestCase):
 
     def test_one_provider_can_fail_without_losing_other_results(self):
         def working_provider(_query):
-            return ([{
+            return {"jobs": [{
                 "title": "Junior Python Developer",
                 "company": "Acme",
                 "location": "Bengaluru",
                 "description": "Entry-level role for graduates",
                 "url": "https://jobs.lever.co/acme/123",
                 "source": "Google Jobs",
-            }], None)
+            }], "failed_sources": []}
 
         def failing_provider(_query):
-            return ([], "Tavily timed out")
+            return {"jobs": [], "failed_sources": ["Tavily"]}
 
         result = run_job_search(
             "Python developer",
@@ -153,7 +153,7 @@ class JobDiscoveryServiceTests(TestCase):
         )
 
         self.assertEqual(1, len(result["jobs"]))
-        self.assertEqual(["Tavily timed out"], result["warnings"])
+        self.assertEqual(["Some sources were unavailable."], result["warnings"])
 
     # --- Tavily Dual-Key & Resilience Tests ---
     def test_tavily_search_executes_with_tavily_api_key(self):
@@ -164,10 +164,9 @@ class JobDiscoveryServiceTests(TestCase):
             mock_client.search.return_value = {"results": []}
             mock_module.TavilyClient.return_value = mock_client
             with patch.dict("sys.modules", {"tavily": mock_module}):
-                jobs, warning = search_tavily("python developer")
+                result = search_tavily({"role": "python developer", "location": None, "employment_type": None})
                 mock_module.TavilyClient.assert_called_once_with(api_key="test_tavily_key")
-                self.assertEqual([], jobs)
-                self.assertEqual("Tavily found no likely job pages.", warning)
+                self.assertEqual({"jobs": [], "failed_sources": []}, result)
 
     def test_tavily_search_executes_with_tavily_search_api_key(self):
         from unittest.mock import MagicMock, patch
@@ -177,16 +176,15 @@ class JobDiscoveryServiceTests(TestCase):
             mock_client.search.return_value = {"results": []}
             mock_module.TavilyClient.return_value = mock_client
             with patch.dict("sys.modules", {"tavily": mock_module}):
-                jobs, warning = search_tavily("python developer")
+                result = search_tavily({"role": "python developer", "location": None, "employment_type": None})
                 mock_module.TavilyClient.assert_called_once_with(api_key="test_alt_key")
-                self.assertEqual([], jobs)
+                self.assertEqual([], result["jobs"])
 
     def test_tavily_search_unconfigured_returns_clean_warning(self):
         from unittest.mock import patch
         with patch.dict("os.environ", {}, clear=True):
-            jobs, warning = search_tavily("python")
-            self.assertEqual([], jobs)
-            self.assertIn("Tavily is not configured", warning)
+            result = search_tavily({"role": "python", "location": None, "employment_type": None})
+            self.assertEqual({"jobs": [], "failed_sources": []}, result)
 
     def test_tavily_search_exception_is_handled_gracefully(self):
         from unittest.mock import MagicMock, patch
@@ -196,17 +194,15 @@ class JobDiscoveryServiceTests(TestCase):
             mock_client.search.side_effect = ConnectionError("Tavily request failed using test_key")
             mock_module.TavilyClient.return_value = mock_client
             with patch.dict("sys.modules", {"tavily": mock_module}):
-                jobs, warning = search_tavily("python")
-                self.assertEqual([], jobs)
-                self.assertEqual("Tavily could not complete this search.", warning)
+                result = search_tavily({"role": "python", "location": None, "employment_type": None})
+                self.assertEqual({"jobs": [], "failed_sources": ["Tavily"]}, result)
 
     # --- SerpAPI & Fallback Tests ---
     def test_serpapi_unconfigured_returns_clean_warning(self):
         from unittest.mock import patch
         with patch.dict("os.environ", {}, clear=True):
-            jobs, warning = search_serpapi("python")
-            self.assertEqual([], jobs)
-            self.assertIn("SerpAPI is not configured", warning)
+            result = search_serpapi({"role": "python", "location": None, "employment_type": None})
+            self.assertEqual({"jobs": [], "failed_sources": []}, result)
 
     def test_serpapi_search_exception_returns_clean_warning(self):
         from unittest.mock import patch
@@ -215,28 +211,27 @@ class JobDiscoveryServiceTests(TestCase):
         provider_error = HTTPError("403 Client Error for url: https://serpapi.com/search.json?api_key=test_serp_key")
         with patch.dict("os.environ", {"SERPAPI_API_KEY": "test_serp_key"}):
             with patch("requests.get", side_effect=provider_error):
-                jobs, warning = search_serpapi("python")
-                self.assertEqual([], jobs)
-                self.assertEqual("SerpAPI could not complete this search.", warning)
+                result = search_serpapi({"role": "python", "location": None, "employment_type": None})
+                self.assertEqual({"jobs": [], "failed_sources": ["SerpAPI"]}, result)
 
     def test_provider_fallback_when_serpapi_fails_and_tavily_succeeds(self):
         def failing_serpapi(_query):
-            return [], "SerpAPI failed: 429 Too Many Requests"
+            return {"jobs": [], "failed_sources": ["SerpAPI"]}
 
         def working_tavily(_query):
-            return ([{
+            return {"jobs": [{
                 "title": "Graduate Python Engineer",
                 "company": "Acme",
                 "location": "Bengaluru",
                 "description": "Full-time opening for 2026 graduates.",
                 "url": "https://jobs.lever.co/acme/123",
                 "source": "Tavily",
-            }], None)
+            }], "failed_sources": []}
 
         result = run_job_search("Python", providers=[failing_serpapi, working_tavily])
         self.assertEqual(1, len(result["jobs"]))
         self.assertEqual("Graduate Python Engineer", result["jobs"][0]["title"])
-        self.assertIn("SerpAPI failed: 429 Too Many Requests", result["warnings"])
+        self.assertEqual(["Some sources were unavailable."], result["warnings"])
 
     # --- Query Negative Terms Tests ---
     def test_search_query_contains_exhaustive_negative_terms(self):
@@ -276,7 +271,7 @@ class JobDiscoveryServiceTests(TestCase):
 
     def test_run_job_search_filters_out_spam_training_jobs(self):
         def provider_with_spam(_query):
-            return ([
+            return {"jobs": [
                 {
                     "title": "Graduate Python Developer",
                     "company": "Acme",
@@ -293,7 +288,7 @@ class JobDiscoveryServiceTests(TestCase):
                     "url": "https://jobs.lever.co/training/intern",
                     "source": "MockProvider",
                 },
-            ], None)
+            ], "failed_sources": []}
 
         result = run_job_search("Python", providers=[provider_with_spam])
         self.assertEqual(1, len(result["jobs"]))
@@ -509,9 +504,110 @@ class NoInventedMetadataTests(TestCase):
         posting = {"title": "SWE Intern", "company": "Example", "location": None, "employment_type": None,
                    "description": "Python", "job_url": "https://jobs.lever.co/x/1", "posted_at": "2026-11-30",
                    "experience_level": None, "source": "Lever Public ATS Feed"}
-        with _patch("services.ats_feed_service.fetch_direct_ats_jobs", return_value=[posting]):
-            jobs, warning = search_direct_ats("python intern")
-        self.assertIsNone(warning)
+        with _patch("services.ats_feed_service.fetch_direct_ats_jobs",
+                    return_value={"jobs": [posting], "failed_sources": []}):
+            result = search_direct_ats({"role": "python intern", "location": None, "employment_type": None})
+        self.assertEqual([], result["failed_sources"])
+        jobs = result["jobs"]
         self.assertEqual("2026-11-30", jobs[0]["posted_date"])
         self.assertIsNone(jobs[0]["experience_level"])
         self.assertIsNone(jobs[0]["employment_type"])
+
+
+FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures"
+
+
+class QuerySemanticsAndSpamTests(TestCase):
+    def test_airbnb_anti_fraud_footer_is_not_spam(self):
+        from services.job_discovery_service import is_spam_training_program
+        text = (FIXTURE_DIR / "spam" / "airbnb_footer.txt").read_text(encoding="utf-8")
+        title, description = text.split("\n", 1)
+        self.assertFalse(is_spam_training_program({"title": title, "description": description, "source": "Google Jobs"}))
+
+    def test_verified_ats_postings_skip_the_spam_filter(self):
+        from services.job_discovery_service import is_spam_training_program
+        self.assertFalse(is_spam_training_program({
+            "title": "SWE", "description": "registration fee of Rs 500", "verification_status": "verified_ats"}))
+
+    def test_paid_bootcamp_still_spam(self):
+        from services.job_discovery_service import is_spam_training_program
+        self.assertTrue(is_spam_training_program({
+            "title": "Python Developer Trainee",
+            "description": "Pay a refundable registration fee of Rs 5000. 100% placement guarantee.",
+            "source": "Tavily"}))
+
+    def test_title_match_requires_all_tokens(self):
+        from services.job_discovery_service import title_matches
+        self.assertFalse(title_matches("python developer", "Sales Manager, Python Partners"))
+        self.assertTrue(title_matches("python developer", "Junior Python Developer"))
+
+    def test_title_match_synonyms(self):
+        from services.job_discovery_service import title_matches
+        self.assertTrue(title_matches("backend engineer", "Back-End Engineer I"))
+        self.assertTrue(title_matches("swe intern", "Software Engineer Intern"))
+        self.assertTrue(title_matches("sde", "Software Development Engineer"))
+        self.assertTrue(title_matches("ml engineer", "Machine Learning Engineer"))
+
+    def test_location_match_uses_structured_fields(self):
+        from services.job_discovery_service import location_matches
+        self.assertTrue(location_matches("Bengaluru", {"location": "Bengaluru, India"}))
+        self.assertTrue(location_matches("Bangalore", {"location": "Bengaluru, India"}))
+        self.assertFalse(location_matches("India", {"location": "San Francisco, CA"}))
+        self.assertTrue(location_matches("India", {"location": "Remote", "is_remote": True}))
+        self.assertTrue(location_matches(None, {"location": "Anywhere"}))
+
+    def test_role_family_guard_drops_sales_for_engineering_query(self):
+        from services.job_discovery_service import role_family_allows
+        self.assertFalse(role_family_allows("python developer", "Account Executive, Developer Tools"))
+        self.assertFalse(role_family_allows("software engineer", "Technical Recruiter"))
+        self.assertTrue(role_family_allows("sales associate", "Sales Associate"))
+        self.assertTrue(role_family_allows("python developer", "Python Developer"))
+
+    def test_tavily_never_returns_board_name_as_company(self):
+        from services.job_discovery_service import _split_title_and_company
+        self.assertEqual(("Python Developer", None), _split_title_and_company("Python Developer - LinkedIn"))
+        self.assertEqual(("Backend Engineer", "Zeta"), _split_title_and_company("Zeta hiring Backend Engineer in Bengaluru | LinkedIn"))
+        self.assertEqual(("Data Analyst", "Swiggy"), _split_title_and_company("Data Analyst at Swiggy"))
+        self.assertEqual(("Java Developer", "Infosys"), _split_title_and_company("Java Developer - Infosys - 0 to 2 years - Naukri.com"))
+
+    def test_providers_receive_structured_query(self):
+        seen = []
+
+        def provider(query):
+            seen.append(query)
+            return {"jobs": [], "failed_sources": []}
+
+        run_job_search("python developer", "Pune", "Internship", providers=[provider])
+        self.assertEqual({"role": "python developer", "location": "Pune", "employment_type": "Internship"}, seen[0])
+
+    def test_search_drops_title_and_location_mismatches_from_verified_boards(self):
+        def provider(query):
+            base = {"description": "Python 0-1 years", "verification_status": "verified_ats", "source": "Greenhouse"}
+            return {"jobs": [
+                {**base, "title": "Python Developer", "company": "A", "url": "https://boards.greenhouse.io/a/jobs/1", "location": "Pune"},
+                {**base, "title": "Python Developer", "company": "B", "url": "https://boards.greenhouse.io/b/jobs/2", "location": "Toronto, Canada"},
+                {**base, "title": "Sales Lead, Python", "company": "C", "url": "https://boards.greenhouse.io/c/jobs/3", "location": "Pune"},
+            ], "failed_sources": []}
+
+        result = run_job_search("python developer", "Pune", providers=[provider])
+        self.assertEqual(["A"], [job["company"] for job in result["jobs"]])
+
+    def test_provider_failures_use_generic_warning(self):
+        def failing(query):
+            raise RuntimeError("boom")
+
+        result = run_job_search("python developer", providers=[failing])
+        self.assertEqual(["Some sources were unavailable."], result["warnings"])
+
+    def test_provider_can_report_partial_failure_with_results(self):
+        def provider(_query):
+            return {
+                "jobs": [{"title": "Python Developer", "company": "Example", "location": "Pune",
+                          "url": "https://boards.greenhouse.io/example/jobs/1", "description": "Python 0-1 years",
+                          "verification_status": "verified_ats"}],
+                "failed_sources": ["Unavailable Board"],
+            }
+
+        result = run_job_search("Python Developer", "Pune", providers=[provider])
+        self.assertEqual(["Example"], [job["company"] for job in result["jobs"]])
+        self.assertEqual(["Some sources were unavailable."], result["warnings"])

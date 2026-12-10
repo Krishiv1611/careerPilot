@@ -3,12 +3,33 @@ import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from typing import Callable, TypedDict
 from urllib.parse import urlsplit, urlunsplit
 
 import requests
+from services.search_matching import (  # noqa: F401  re-exported for callers and tests
+    location_matches,
+    role_family_allows,
+    split_title_and_company,
+    title_matches,
+)
 
 
 logger = logging.getLogger(__name__)
+
+
+class SearchQuery(TypedDict):
+    role: str
+    location: str | None
+    employment_type: str | None
+
+
+class ProviderResult(TypedDict):
+    jobs: list[dict]
+    failed_sources: list[str]
+
+
+Provider = Callable[[SearchQuery], ProviderResult]
 
 
 TRUSTED_JOB_DOMAINS = [
@@ -126,9 +147,26 @@ SPAM_TRAINING_PATTERNS = [
 ]
 
 
+_ANTI_FRAUD_SENTENCE = re.compile(r"never ask|will not ask|won't ask|do not ask|don't ask|scam|fraud", re.IGNORECASE)
+
+
+def _strip_anti_fraud_notices(text):
+    """Drop employer warnings like 'we will never ask you to pay a fee' before fee checks."""
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", text or "")
+    return " ".join(sentence for sentence in sentences if not _ANTI_FRAUD_SENTENCE.search(sentence))
+
+
+def is_spam_training_program(job):
+    """Spam/paid-training check for a normalized job. Postings fetched directly from an
+    employer's own job board are never treated as training schemes."""
+    if job.get("verification_status") == "verified_ats":
+        return False
+    return _is_spam_training_program(job.get("title", ""), job.get("description", ""))
+
+
 def _is_spam_training_program(title="", description=""):
     title_text = (title or "").lower()
-    description_text = (description or "").lower()
+    description_text = _strip_anti_fraud_notices(description or "").lower()
     combined_text = f"{title_text} {description_text}"
 
     if any(term in title_text for term in ("bootcamp", "placement guarantee", "pay after placement", "pay-after-placement")):
@@ -412,87 +450,109 @@ def deduplicate_jobs(jobs):
     return unique_jobs
 
 
-def search_direct_ats(query):
+def search_direct_ats(query: SearchQuery) -> ProviderResult:
+    """Employer job boards (Greenhouse, Lever, Ashby) fetched directly."""
+    from services.ats_feed_service import fetch_direct_ats_jobs
+
     try:
-        from services.ats_feed_service import fetch_direct_ats_jobs
-
-        ats_jobs = fetch_direct_ats_jobs(query=query, limit=10)
-        normalized = []
-        for j in ats_jobs:
-            normalized.append({
-                "title": j["title"],
-                "company": j["company"],
-                "location": j.get("location"),
-                "employment_type": j.get("employment_type"),
-                "experience_level": j.get("experience_level"),
-                "skills": [],
-                "description": j.get("description", ""),
-                "salary_range": None,
-                "url": j.get("job_url", ""),
-                "source": j.get("source", "Verified ATS"),
-                "verification_status": "verified_ats",
-                "posted_date": j.get("posted_at"),
-                "fetched_at": datetime.now(timezone.utc).isoformat(),
-            })
-        return normalized, None
+        result = fetch_direct_ats_jobs(query, limit=30)
     except Exception as error:
-        logger.warning("Direct ATS search failed (%s)", type(error).__name__)
-        return [], "Direct employer feeds could not complete this search."
+        logger.warning("Direct employer boards failed (%s)", type(error).__name__)
+        return {"jobs": [], "failed_sources": ["Employer boards"]}
+    jobs = [
+        {
+            "title": j["title"],
+            "company": j["company"],
+            "location": j.get("location"),
+            "additional_locations": j.get("additional_locations", []),
+            "is_remote": j.get("is_remote"),
+            "employment_type": j.get("employment_type"),
+            "experience_level": j.get("experience_level"),
+            "skills": [],
+            "description": j.get("description", ""),
+            "salary_range": None,
+            "url": j.get("job_url", ""),
+            "source": j.get("source", "Employer job board"),
+            "verification_status": "verified_ats",
+            "posted_date": j.get("posted_at"),
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+        }
+        for j in result["jobs"]
+    ]
+    return {"jobs": jobs, "failed_sources": result["failed_sources"]}
 
 
-def run_job_search(role, location=None, employment_type=None, providers=None):
-    query = build_search_query(role, location, employment_type)
+SOURCES_UNAVAILABLE = "Some sources were unavailable."
+
+
+def run_job_search(role: str, location: str | None = None, employment_type: str | None = None,
+                   providers: list[Provider] | None = None) -> dict:
+    """Search every provider with the user's own words and keep only relevant postings.
+
+    Providers receive a structured query: {"role", "location", "employment_type"}.
+    Web providers build their own search strings from it.
+    """
+    search_query: SearchQuery = {"role": role, "location": location, "employment_type": employment_type}
     providers = providers or [search_direct_ats, search_serpapi, search_tavily]
     jobs = []
-    warnings = []
+    unavailable = False
 
     with ThreadPoolExecutor(max_workers=len(providers)) as executor:
-        futures = [executor.submit(provider, query) for provider in providers]
+        futures = [executor.submit(provider, search_query) for provider in providers]
         for future in futures:
             try:
-                provider_jobs, warning = future.result()
-                jobs.extend(provider_jobs)
-                if warning:
-                    warnings.append(warning)
+                result = future.result()
+                jobs.extend(result["jobs"])
+                unavailable = unavailable or bool(result["failed_sources"])
             except Exception as error:
                 logger.warning("Job search provider failed (%s)", type(error).__name__)
-                warnings.append("A job search provider could not complete this search.")
+                unavailable = True
 
     valid_jobs = []
     for job in jobs:
         if not job.get("title") or not job.get("company") or not job.get("url"):
             continue
-        if not is_job_page(job["url"], job["title"], job.get("description", "")):
+        if job.get("verification_status") != "verified_ats" and not is_job_page(
+            job["url"], job["title"], job.get("description", "")
+        ):
             continue
-        if _is_spam_training_program(job["title"], job.get("description", "")):
+        if is_spam_training_program(job):
             continue
         if not is_fresher_job(job["title"], job.get("description", "")):
+            continue
+        if not title_matches(role, job["title"]) or not role_family_allows(role, job["title"]):
+            continue
+        if not location_matches(location, job):
             continue
         valid_jobs.append(job)
 
     return {
-        "query": query,
+        "query": build_search_query(role, location, employment_type),
         "jobs": deduplicate_jobs(valid_jobs),
-        "warnings": warnings,
+        "warnings": [SOURCES_UNAVAILABLE] if unavailable else [],
     }
 
 
-def search_serpapi(query):
+def _web_query(query: SearchQuery) -> str:
+    return build_search_query(query["role"], query["location"], query["employment_type"])
+
+
+def search_serpapi(query: SearchQuery) -> ProviderResult:
     api_key = get_settings().serpapi_api_key or ""
     if not api_key:
-        return [], "SerpAPI is not configured on the server."
+        return {"jobs": [], "failed_sources": []}
 
     try:
         response = requests.get(
             "https://serpapi.com/search.json",
-            params={"engine": "google_jobs", "q": query, "api_key": api_key},
+            params={"engine": "google_jobs", "q": _web_query(query), "api_key": api_key},
             timeout=20,
         )
         response.raise_for_status()
         data = response.json()
     except Exception as error:
         logger.warning("SerpAPI search failed (%s)", type(error).__name__)
-        return [], "SerpAPI could not complete this search."
+        return {"jobs": [], "failed_sources": ["SerpAPI"]}
 
     jobs = []
     for result in data.get("jobs_results", []):
@@ -500,31 +560,31 @@ def search_serpapi(query):
         if job:
             jobs.append(job)
 
-    warning = None if jobs else "SerpAPI found no likely fresher job pages."
-    return jobs, warning
+    return {"jobs": jobs, "failed_sources": []}
 
 
-def search_tavily(query):
+def search_tavily(query: SearchQuery) -> ProviderResult:
     api_key = get_settings().tavily_api_key or ""
     if not api_key:
-        return [], "Tavily is not configured on the server."
+        return {"jobs": [], "failed_sources": []}
 
     try:
         from tavily import TavilyClient
     except ImportError:
-        return [], "tavily-python is not installed on the server."
+        logger.warning("tavily-python is not installed")
+        return {"jobs": [], "failed_sources": ["Tavily"]}
 
     try:
         client = TavilyClient(api_key=api_key)
         response = client.search(
-            query=query,
+            query=_web_query(query),
             search_depth="advanced",
             max_results=10,
             include_domains=TRUSTED_JOB_DOMAINS,
         )
     except Exception as error:
         logger.warning("Tavily search failed (%s)", type(error).__name__)
-        return [], "Tavily could not complete this search."
+        return {"jobs": [], "failed_sources": ["Tavily"]}
 
     jobs = []
     for result in response.get("results", []):
@@ -532,8 +592,7 @@ def search_tavily(query):
         if job:
             jobs.append(job)
 
-    warning = None if jobs else "Tavily found no likely job pages."
-    return jobs, warning
+    return {"jobs": jobs, "failed_sources": []}
 
 
 def _normalize_serpapi_job(result):
@@ -577,13 +636,7 @@ def _serpapi_employment_type(result):
 
 
 def _split_title_and_company(raw_title):
-    parts = re.split(r"\s+[|–—]\s+|\s+-\s+", raw_title, maxsplit=1)
-    if len(parts) < 2:
-        return raw_title.strip(), None
-
-    title = parts[0].strip()
-    company = re.sub(r"\s+(careers|jobs)$", "", parts[1].strip(), flags=re.IGNORECASE)
-    return title, company.strip() or None
+    return split_title_and_company(raw_title)
 
 
 def _canonical_url(url):

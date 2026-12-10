@@ -8,7 +8,7 @@ from models.job_model import Job
 
 
 RESULT = {
-    "job_search_result": {
+    "_": {
         "jobs": [{
             "title": "SWE Intern", "company": "Example", "location": None, "employment_type": None,
             "experience_level": None, "skills": [], "description": "Python", "salary_range": None,
@@ -29,7 +29,7 @@ class DiscoveryPostedDateTests(TestCase):
         self.h.close()
 
     def test_search_persists_provider_posted_date(self):
-        with patch("routers.discovery_router.run_career_workflow", return_value=RESULT):
+        with patch("routers.discovery_router.run_job_search", return_value=RESULT["_"]):
             response = self.h.client.post("/discovery/search", json={"query": "python intern"})
         self.assertEqual(200, response.status_code, response.text)
         self.assertEqual(date(2026, 11, 30), self.h.db.query(Job).one().posted_date)

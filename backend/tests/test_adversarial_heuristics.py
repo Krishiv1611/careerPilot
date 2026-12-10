@@ -191,7 +191,7 @@ class AdversarialJobDiscoveryTests(TestCase):
     # -------------------------------------------------------------------------
     def test_run_job_search_filters_adversarial_spam_and_senior(self):
         def adversarial_provider(_query):
-            return ([
+            return {"jobs": [
                 {
                     "title": "Junior Python Developer",
                     "company": "Acme Corp",
@@ -216,7 +216,7 @@ class AdversarialJobDiscoveryTests(TestCase):
                     "url": "https://jobs.lever.co/bigtech/103",
                     "source": "MockTavily",
                 },
-            ], None)
+            ], "failed_sources": []}
 
         result = run_job_search("Python", providers=[adversarial_provider])
         returned_titles = [j["title"] for j in result["jobs"]]

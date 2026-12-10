@@ -240,13 +240,11 @@ class ProductWorkflowIntegrationTests(TestCase):
             "verification_status": "candidate",
         }
         with patch(
-            "routers.discovery_router.run_career_workflow",
+            "routers.discovery_router.run_job_search",
             return_value={
-                "job_search_result": {
-                    "query": "python graduate",
-                    "jobs": [discovered_job],
-                    "warnings": [],
-                }
+                "query": "python graduate",
+                "jobs": [discovered_job],
+                "warnings": [],
             },
         ):
             discovery_response = self.client.post("/discovery/search", json={

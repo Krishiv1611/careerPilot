@@ -1,12 +1,9 @@
 from typing import Callable, Literal, TypedDict
 
 
-JobProvider = Callable[[str], tuple[list[dict], str | None]]
 CareerTrackPredictor = Callable[..., dict]
 CareerTask = Literal[
-    "discover_jobs",
     "analyze_resume",
-    "edit_resume",
     "rank_github_evidence",
     "suggest_career_tracks",
 ]
@@ -18,7 +15,6 @@ class CareerWorkflowState(TypedDict, total=False):
     role: str
     location: str | None
     employment_type: str | None
-    providers: list[JobProvider]
     job_search_result: dict
 
     resume_text: str

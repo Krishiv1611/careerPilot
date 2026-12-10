@@ -5,11 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from agents.career_supervisor import run_career_workflow
 from models.database import get_db
 from models.job_model import Job
 from models.user_model import User
 from services import usage
+from services.job_discovery_service import run_job_search
 from services.job_reality_service import audit_job_reality
 from services.user_job_service import MANUAL_JOB_SOURCE, set_user_job_state
 from utils.auth import get_current_user
@@ -40,13 +40,7 @@ def search_jobs(
             headers={"Retry-After": str(retry_after)},
         ) from error
     usage.record(db, user_id=current_user.id, provider=usage.SEARCH, feature="discovery")
-    workflow_result = run_career_workflow({
-        "task": "discover_jobs",
-        "role": request.query,
-        "location": request.location,
-        "employment_type": request.employment_type,
-    })
-    result = workflow_result["job_search_result"]
+    result = run_job_search(request.query, request.location, request.employment_type)
     result["jobs"] = _save_jobs(db, result["jobs"], current_user.id)
     return result
 
