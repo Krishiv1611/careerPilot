@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from unittest import TestCase
@@ -53,4 +54,19 @@ class ApplicationStateMachineTests(TestCase):
             resume_version_id="version-42",
         )
         self.assertEqual("version-42", application.get("resume_version_id"))
+
+    def test_offer_to_applied_is_illegal(self):
+        with self.assertRaises(ValueError):
+            change_status("Offer", "Applied")
+
+    def test_interview_to_interview_records_round(self):
+        result = change_status("Interview", "Interview")
+        self.assertEqual("interview_round", result["timeline_event"]["event"])
+
+    def test_applied_sets_default_follow_up(self):
+        now = datetime(2026, 12, 10, 12, tzinfo=timezone.utc)
+        result = change_status("Saved", "Applied", now=now)
+        self.assertEqual(now + timedelta(days=7), result["follow_up_at"])
+        result = change_status("Preparing", "Applied", now=now, follow_up_at=now + timedelta(days=3))
+        self.assertNotIn("follow_up_at", result)
 

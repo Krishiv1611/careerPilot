@@ -1,8 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-
-TERMINAL_APPLICATION_STATUSES = {"Rejected", "Withdrawn"}
+from services.application_service import TERMINAL_APPLICATION_STATUSES
 
 
 def choose_today_action(

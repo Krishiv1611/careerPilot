@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, ClipboardList, Loader2, MessageSquareText } from 'lucide-react';
 
 import { apiErrorMessage } from '../../app/api-errors';
+import { isClosedApplication } from '../../app/application-pipeline';
 import { computeFitReport, getApplicationAutopsy, getFitReport, getResumeDefenseStressTest } from '../../services/api';
 import FitReport from './FitReport';
 import { StudioMotionDrawer } from './StudioPrimitives';
@@ -84,7 +85,7 @@ export function ApplicationGapReview({ job, application, onClose }) {
     }
   }, [jobId, resumeId, versionId]);
 
-  if (!['Rejected', 'Ghosted', 'Withdrawn'].includes(status)) {
+  if (!isClosedApplication(status)) {
     return (
       <ApplicationReviewDrawer job={job} applicationId={applicationId} onClose={onClose} title="Resume fit" load={loadReport}>
         {(report) => <FitReport report={report} />}

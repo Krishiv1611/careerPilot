@@ -79,17 +79,28 @@ export const getAllApplications = async () => {
     return response.data;
 };
 
+export const getApplicationTransitions = async () => {
+    const response = await api.get('/applications/transitions');
+    return response.data;
+};
+
 export const getToday = async () => {
     const response = await api.get('/today');
     return response.data;
 };
 
-export const createApplication = async (jobId, resumeId = null) => {
+export const createApplication = async (jobId, resumeId = null, resumeVersionId = null) => {
     const response = await api.post('/applications', {
         job_id: jobId,
         resume_id: resumeId,
+        resume_version_id: resumeVersionId,
         confirmed: true,
     });
+    return response.data;
+};
+
+export const linkApplicationResume = async (applicationId, resumeVersionId) => {
+    const response = await api.patch(`/applications/${applicationId}/resume`, { resume_version_id: resumeVersionId });
     return response.data;
 };
 

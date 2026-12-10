@@ -111,6 +111,7 @@ def seed_owned_resources(h: ApiHarness, owner: User) -> dict[str, str]:
 IDOR_MATRIX: list[tuple[str, str, str, dict | None]] = [
     ("get", "/applications/{id}", "application", None),
     ("patch", "/applications/{id}/status", "application", {"status": "Preparing"}),
+    ("patch", "/applications/{id}/resume", "application", {"resume_version_id": "a-resume-version"}),
     ("patch", "/applications/{id}", "application", {"notes": "x"}),
     ("delete", "/applications/{id}", "application", None),
     ("post", "/applications/{id}/stress-test", "application", None),

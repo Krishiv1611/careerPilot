@@ -27,6 +27,7 @@ def generate_outreach_package(
         199,
     )
     return {
+        "provenance": "template",
         "linkedin_note": note,
         "linkedin_char_count": len(note),
         "alumni_note": alumni_note,

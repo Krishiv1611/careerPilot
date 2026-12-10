@@ -66,6 +66,21 @@ class ApplicationDetailsUpdateModel(BaseModel):
     follow_up_at: datetime | None = None
 
 
+class ApplicationResumeLinkModel(BaseModel):
+    resume_version_id: str = Field(min_length=1, max_length=64)
+
+
+class ApplicationJobSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    company: str
+    location: str | None = None
+    url: str | None = None
+    description: str | None = None
+
+
 class ApplicationResponseModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -73,7 +88,8 @@ class ApplicationResponseModel(BaseModel):
     user_id: int
     resume_id: str | None = None
     resume_version_id: str | None = None
-    job_id: str
+    job_id: str | None = None
+    job: ApplicationJobSummary | None = None
     status: str
     status_source: str
     next_action: str | None = None

@@ -6,6 +6,8 @@ from services.skill_extractor import SkillExtractor
 
 
 CLOSED_OUTCOMES = {
+    "accepted": "Marked accepted.",
+    "declined": "Marked declined.",
     "rejected": "Marked rejected. CareerPilot has no confirmed reason from the employer.",
     "withdrawn": "Marked withdrawn.",
     "ghosted": "Marked as no response. CareerPilot has no confirmed outcome from the employer.",

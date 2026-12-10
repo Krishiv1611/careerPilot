@@ -1,16 +1,20 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 
 ALLOWED_TRANSITIONS = {
     "Saved": {"Preparing", "Applied", "Withdrawn"},
     "Preparing": {"Saved", "Applied", "Withdrawn"},
-    "Applied": {"Assessment", "Interview", "Offer", "Rejected", "Withdrawn"},
-    "Assessment": {"Interview", "Offer", "Rejected", "Withdrawn"},
-    "Interview": {"Offer", "Rejected", "Withdrawn"},
-    "Offer": {"Applied", "Interview", "Withdrawn"},
+    "Applied": {"Saved", "Preparing", "Assessment", "Interview", "Offer", "Rejected", "Ghosted", "Withdrawn"},
+    "Assessment": {"Interview", "Offer", "Rejected", "Ghosted", "Withdrawn"},
+    "Interview": {"Assessment", "Interview", "Offer", "Rejected", "Ghosted", "Withdrawn"},
+    "Offer": {"Accepted", "Declined", "Rejected"},
+    "Accepted": set(),
+    "Declined": {"Offer"},
     "Rejected": {"Saved", "Preparing", "Applied"},
+    "Ghosted": {"Interview", "Assessment", "Rejected", "Applied"},
     "Withdrawn": {"Saved", "Preparing", "Applied"},
 }
+TERMINAL_APPLICATION_STATUSES = {"Accepted", "Declined", "Rejected", "Ghosted", "Withdrawn"}
 
 
 def build_new_application(job_id, resume_id=None, confirmed=False, resume_version_id=None):
@@ -29,23 +33,30 @@ def build_new_application(job_id, resume_id=None, confirmed=False, resume_versio
     return application
 
 
-def change_status(current_status, new_status, source="user"):
+def change_status(current_status, new_status, source="user", *, follow_up_at=None, now=None):
     if current_status not in ALLOWED_TRANSITIONS:
         raise ValueError(f"Unknown current status: {current_status}")
 
     if new_status not in ALLOWED_TRANSITIONS[current_status]:
         raise ValueError(f"Cannot move an application from {current_status} to {new_status}.")
 
-    return {
+    now = now or datetime.now(timezone.utc)
+    event = _timeline_event(new_status, source, now=now)
+    if current_status == new_status == "Interview":
+        event["event"] = "interview_round"
+    changes = {
         "status": new_status,
         "status_source": source,
-        "timeline_event": _timeline_event(new_status, source),
+        "timeline_event": event,
     }
+    if new_status == "Applied" and follow_up_at is None:
+        changes["follow_up_at"] = now + timedelta(days=7)
+    return changes
 
 
-def _timeline_event(status, source):
+def _timeline_event(status, source, *, now=None):
     return {
         "status": status,
         "source": source,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": (now or datetime.now(timezone.utc)).isoformat(),
     }

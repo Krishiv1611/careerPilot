@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -32,18 +32,19 @@ import {
   downloadResumeVersion,
   generateOutreach,
   getAllApplications,
-  getAllJobs,
   getAllResumes,
   getApplicationPack,
+  getApplicationTransitions,
   getCandidateProfile,
   getResumeVersions,
+  linkApplicationResume,
   updateApplicationDetails,
   updateApplicationStatus,
 } from '../services/api';
 import {
-  ALLOWED_NEXT_STATUSES,
-  APPLICATION_STATUSES,
+  canDrop,
   groupApplicationsByStatus,
+  isClosedApplication,
 } from '../app/application-pipeline';
 import {
   StudioBadge,
@@ -55,6 +56,8 @@ import { cn } from '../lib/utils';
 import { apiErrorMessage } from '../app/api-errors';
 
 const MotionDiv = motion.div;
+
+const resumeFileExtension = (blob) => blob.type.includes('wordprocessingml.document') ? 'docx' : 'pdf';
 
 // Stage color metadata for Studio Kanban columns
 const STAGE_THEMES = {
@@ -105,13 +108,14 @@ const STAGE_THEMES = {
 const Applications = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [applications, setApplications] = useState([]);
-  const [jobs, setJobs] = useState({});
+  const [pipeline, setPipeline] = useState({ statuses: [], transitions: {} });
   const [preferredView, setPreferredView] = useState('pipeline');
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [dragOverColumn, setDragOverColumn] = useState(null);
+  const draggingStatus = useRef(null);
   const [toastMessage, setToastMessage] = useState(null);
 
   // Modals & Drawers
@@ -134,19 +138,14 @@ const Applications = () => {
 
     const loadApplications = async () => {
       try {
-        const [applicationData, jobData] = await Promise.all([
+        const [applicationData, transitions] = await Promise.all([
           getAllApplications(),
-          getAllJobs(),
+          getApplicationTransitions(),
         ]);
         if (!active) return;
 
-        const jobsById = {};
-        jobData.forEach((job) => {
-          jobsById[job.id] = job;
-        });
-
         setApplications(applicationData);
-        setJobs(jobsById);
+        setPipeline(transitions);
       } catch {
         if (active) setError('Applications could not be loaded.');
       } finally {
@@ -179,6 +178,8 @@ const Applications = () => {
   };
 
   const changeApplicationStatus = async (applicationId, status) => {
+    const application = applications.find(({ id }) => id === applicationId);
+    if (!canDrop(application?.status, status, pipeline.transitions)) return;
     setUpdating(true);
     setError('');
 
@@ -187,12 +188,18 @@ const Applications = () => {
       setApplications((current) => current.map((app) => (
         app.id === updated.id ? updated : app
       )));
-      triggerToast(`Moved application to ${status}`);
+      triggerToast(application.status === status ? 'Interview round recorded' : `Moved application to ${status}`);
     } catch (updateError) {
       setError(apiErrorMessage(updateError, 'The application status could not be updated.'));
     } finally {
       setUpdating(false);
     }
+  };
+
+  const linkResume = async (applicationId, versionId) => {
+    const updated = await linkApplicationResume(applicationId, versionId);
+    setApplications((current) => current.map((application) => application.id === updated.id ? updated : application));
+    triggerToast('Resume version linked');
   };
 
   const removeApplication = async (applicationId) => {
@@ -232,25 +239,33 @@ const Applications = () => {
   const handleDownloadSubmittedResume = async (versionId) => {
     try {
       const blob = await downloadResumeVersion(versionId);
-      const url = window.URL.createObjectURL(new Blob([blob]));
+      const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', 'submitted-tailored-resume.pdf');
+      link.download = `submitted-tailored-resume.${resumeFileExtension(blob)}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      triggerToast('Downloading submitted Harvard ATS resume');
+      window.URL.revokeObjectURL(url);
+      triggerToast('Downloading submitted resume');
     } catch {
       setError('Could not download the submitted resume.');
     }
   };
 
-  const handleDragStart = (e, appId) => {
-    e.dataTransfer.setData('text/plain', appId);
+  const handleDragStart = (e, application) => {
+    draggingStatus.current = application.status;
+    e.dataTransfer.setData('text/plain', application.id);
     e.dataTransfer.effectAllowed = 'move';
   };
 
+  const clearDrag = () => {
+    draggingStatus.current = null;
+    setDragOverColumn(null);
+  };
+
   const handleDragOver = (e, status) => {
+    if (updating || !canDrop(draggingStatus.current, status, pipeline.transitions)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     if (dragOverColumn !== status) {
@@ -266,12 +281,12 @@ const Applications = () => {
 
   const handleDrop = (e, targetStatus) => {
     e.preventDefault();
-    setDragOverColumn(null);
+    clearDrag();
     const appId = e.dataTransfer.getData('text/plain');
     if (!appId) return;
 
     const app = applications.find((a) => a.id === appId);
-    if (app && app.status !== targetStatus) {
+    if (!updating && canDrop(app?.status, targetStatus, pipeline.transitions)) {
       changeApplicationStatus(appId, targetStatus);
     }
   };
@@ -282,14 +297,14 @@ const Applications = () => {
         <div className="flex flex-col items-center gap-3 text-center">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="text-xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
-            Initializing Studio Mission Deck &amp; Telemetry...
+            Loading applications…
           </p>
         </div>
       </div>
     );
   }
 
-  const grouped = groupApplicationsByStatus(applications);
+  const grouped = groupApplicationsByStatus(applications, pipeline.statuses);
   const interviewCount = (grouped.Interview || []).length;
   const offerCount = (grouped.Offer || []).length;
   const activePipelines = applications.length;
@@ -401,7 +416,7 @@ const Applications = () => {
       ) : viewMode === 'pipeline' ? (
         /* Studio Kanban Board */
         <div className="grid grid-cols-1 gap-4 overflow-x-auto pb-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 items-start">
-          {APPLICATION_STATUSES.map((status) => {
+          {Object.keys(grouped).map((status) => {
             const columnApps = grouped[status] || [];
             const theme = STAGE_THEMES[status] || STAGE_THEMES.Saved;
             const isTarget = dragOverColumn === status;
@@ -434,14 +449,15 @@ const Applications = () => {
                 {/* Cards Container */}
                 <div className="mt-3 flex-1 space-y-3">
                   {columnApps.map((app) => {
-                    const job = jobs[app.job_id] || {};
-                    const allowedNext = ALLOWED_NEXT_STATUSES[app.status] || [];
+                    const job = app.job || {};
+                    const allowedNext = pipeline.transitions[app.status] || [];
 
                     return (
                       <MotionDiv
                         key={app.id}
-                        draggable
-                        onDragStart={(e) => handleDragStart(e, app.id)}
+                        draggable={!updating && allowedNext.length > 0}
+                        onDragStart={(e) => handleDragStart(e, app)}
+                        onDragEnd={clearDrag}
                         whileHover={
                           shouldReduceMotion
                             ? undefined
@@ -581,7 +597,7 @@ const Applications = () => {
             </div>
             <div className="p-2 space-y-1 overflow-y-auto max-h-[70vh]">
               {applications.map((application) => {
-                const job = jobs[application.job_id] || {};
+                const job = application.job || {};
                 const active = selectedApplication?.id === application.id;
                 return (
                   <button
@@ -616,7 +632,8 @@ const Applications = () => {
             <p className="p-6 text-sm text-muted-foreground" role="status">This application is unavailable. Select another application from the list.</p>
           ) : <ApplicationDetail
             application={selectedApplication}
-            job={jobs[selectedApplication?.job_id] || {}}
+            job={selectedApplication?.job || {}}
+            transitions={pipeline.transitions}
             updating={updating}
             pendingDelete={pendingDeleteId === selectedApplication?.id}
             onChangeStatus={(st) => changeApplicationStatus(selectedApplication.id, st)}
@@ -628,6 +645,7 @@ const Applications = () => {
             onOpenStressTest={(job, app) => setStressTestTarget({ job, application: app })}
             onOpenAutopsy={(job, app) => setAutopsyTarget({ job, application: app })}
             onDownloadResume={handleDownloadSubmittedResume}
+            onLinkResume={linkResume}
           />}
         </div>
       )}
@@ -690,6 +708,7 @@ const Applications = () => {
 const ApplicationDetail = ({
   application,
   job,
+  transitions,
   updating,
   pendingDelete,
   onChangeStatus,
@@ -701,10 +720,11 @@ const ApplicationDetail = ({
   onOpenStressTest,
   onOpenAutopsy,
   onDownloadResume,
+  onLinkResume,
 }) => {
   if (!application) return null;
 
-  const availableStatuses = ALLOWED_NEXT_STATUSES[application.status] || [];
+  const availableStatuses = transitions[application.status] || [];
 
   return (
     <article className="p-5 sm:p-7 lg:p-9 space-y-7">
@@ -759,7 +779,7 @@ const ApplicationDetail = ({
                 : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-50'
             )}
           >
-            {['Rejected', 'Ghosted', 'Withdrawn'].includes(application.status) ? 'Application review' : 'Fit Report'}
+            {isClosedApplication(application.status) ? 'Application review' : 'Fit Report'}
           </button>
 
           {application.resume_version_id && (
@@ -828,14 +848,16 @@ const ApplicationDetail = ({
                 disabled={updating}
                 className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-blue-200 hover:text-primary disabled:opacity-50 transition cursor-pointer"
               >
-                Move to {status} &rarr;
+                {status === application.status ? 'Record another interview round' : `Move to ${status}`}
               </button>
             ))}
           </div>
         ) : (
-          <p className="mt-2 text-xs text-muted-foreground">This application is in a terminal milestone.</p>
+          <p className="mt-2 text-xs text-muted-foreground">No status changes are available.</p>
         )}
       </section>
+
+      <ResumeVersionLink key={application.id} application={application} onLink={onLinkResume} />
 
       {/* Application Plan & Notes */}
       <ApplicationPlan
@@ -857,7 +879,9 @@ const ApplicationDetail = ({
           {(application.timeline || []).slice().reverse().map((event, index) => (
             <div key={`${event.created_at}-${index}`} className="relative">
               <span className="absolute -left-[1.45rem] top-1.5 h-2 w-2 rounded-full bg-primary ring-4 ring-cyan-500/20" />
-              <p className="text-sm font-bold text-foreground">{event.status}</p>
+              <p className="text-sm font-bold text-foreground">
+                {{ resume_linked: 'Resume version linked', interview_round: 'Interview round recorded' }[event.event] || event.status}
+              </p>
               <p className="mt-0.5 text-xs text-muted-foreground font-mono">
                 Changed by {event.source === 'user' ? 'you' : event.source} · {new Date(event.created_at).toLocaleString('en-IN')}
               </p>
@@ -869,12 +893,92 @@ const ApplicationDetail = ({
   );
 };
 
+function ResumeVersionLink({ application, onLink }) {
+  const [showPicker, setShowPicker] = useState(false);
+  const [versions, setVersions] = useState(null);
+  const [versionId, setVersionId] = useState(application.resume_version_id || '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const openPicker = async () => {
+    setShowPicker(true);
+    setVersions(null);
+    setError('');
+    try {
+      const available = await getResumeVersions();
+      setVersions(available.filter((version) => version.approval_status === 'approved'
+        && (!version.job_id || version.job_id === application.job_id)));
+    } catch (loadError) {
+      setVersions([]);
+      setError(apiErrorMessage(loadError, 'Approved resume versions could not be loaded.'));
+    }
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!versionId) return;
+    setSaving(true);
+    setError('');
+    try {
+      await onLink(application.id, versionId);
+      setShowPicker(false);
+    } catch (linkError) {
+      setError(apiErrorMessage(linkError, 'This resume version could not be linked.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="rounded-xl border border-border bg-muted p-5">
+      <h3 className="text-sm font-semibold">Resume version</h3>
+      {showPicker ? (
+        <form className="mt-3 space-y-3" onSubmit={submit}>
+          {versions === null ? <p role="status" className="text-sm text-muted-foreground">Loading approved versions…</p> : null}
+          {versions?.length ? (
+            <label className="block space-y-1 text-sm">
+              <span>Choose an approved version</span>
+              <select value={versionId} onChange={(event) => setVersionId(event.target.value)} className="block w-full rounded-lg border border-border bg-card p-2">
+                <option value="">Select a resume version</option>
+                {versions.map((version) => (
+                  <option key={version.id} value={version.id}>
+                    {new Date(version.approved_at || version.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                    {version.id === application.resume_version_id ? ' · Linked' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {!error && versions?.length === 0 ? (
+            <Link to="/profile/tailor" className="block text-sm text-primary">Approve a version in Resume Studio</Link>
+          ) : null}
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <div className="flex flex-wrap gap-3">
+            <button type="submit" disabled={saving || !versions?.some(({ id }) => id === versionId) || versionId === application.resume_version_id}
+              className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">
+              {saving ? 'Linking…' : 'Link version'}
+            </button>
+            <button type="button" onClick={() => setShowPicker(false)} disabled={saving} className="text-xs font-semibold">
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="mt-2 text-sm font-semibold text-primary" onClick={openPicker}>
+          {application.resume_version_id ? 'Change linked resume' : 'Link an approved resume'}
+        </button>
+      )}
+    </section>
+  );
+}
+
 /* Application Action Plan Form */
 const ApplicationPlan = ({ application, saving, onSave }) => {
   const [nextAction, setNextAction] = useState(application.next_action || '');
   const [notes, setNotes] = useState(application.notes || '');
   const [deadline, setDeadline] = useState(toDateInput(application.deadline));
-  const [followUp, setFollowUp] = useState(toDateInput(application.follow_up_at));
+  const [editedFollowUp, setFollowUp] = useState(null);
+  const followUp = editedFollowUp ?? toDateInput(application.follow_up_at);
 
   const save = () => {
     onSave({
@@ -1322,14 +1426,14 @@ export const ApplicationPackModal = ({ job, application, onClose, onToast }) => 
       const link = document.createElement('a');
       const safeName = candidateName.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '') || 'Candidate';
       link.href = url;
-      link.download = `${safeName}_Harvard_ATS_Resume.pdf`;
+      link.download = `${safeName}_submitted_resume.${resumeFileExtension(fileBlob)}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      onToast?.('Harvard ATS Resume PDF downloaded');
+      onToast?.('Resume downloaded');
     } catch {
-      setError('Could not download Harvard ATS PDF.');
+      setError('Could not download the submitted resume.');
     } finally {
       setDownloadingPdf(false);
     }

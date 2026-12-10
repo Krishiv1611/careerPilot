@@ -24,6 +24,7 @@ from models.resume_model import Resume
 from models.resume_version_model import ResumeVersion
 from models.user_job_model import UserJob
 from models.user_model import User
+from services.application_service import ALLOWED_TRANSITIONS
 from utils.auth import get_current_user
 
 
@@ -108,6 +109,49 @@ class ApplicationOwnershipTests(TestCase):
         self.db.add(version)
         self.db.commit()
         return version
+
+    def _create_application(self):
+        response = self.client.post("/applications", json={"job_id": self.job.id, "confirmed": True})
+        self.assertEqual(200, response.status_code, response.text)
+        return response.json()
+
+    def test_response_embeds_job_summary(self):
+        app = self._create_application()
+        for response in (app, self.client.get("/applications/all").json()[0]):
+            self.assertEqual(self.job.id, response["job"]["id"])
+            self.assertEqual("Graduate Engineer", response["job"]["title"])
+            self.assertEqual("Campus Labs", response["job"]["company"])
+
+    def test_transitions_endpoint_matches_service_table(self):
+        result = self.client.get("/applications/transitions")
+        self.assertEqual(200, result.status_code, result.text)
+        transition_data = result.json()
+        self.assertEqual(list(ALLOWED_TRANSITIONS), transition_data["statuses"])
+        self.assertEqual(ALLOWED_TRANSITIONS, {status: set(targets) for status, targets in transition_data["transitions"].items()})
+
+    def test_link_unapproved_version_400(self):
+        app = self._create_application()
+        version = self._add_resume_version(self.own_resume, status="draft", job_id=self.job.id)
+        result = self.client.patch(f"/applications/{app['id']}/resume", json={"resume_version_id": version.id})
+        self.assertEqual(400, result.status_code, result.text)
+
+    def test_link_other_users_version_404(self):
+        app = self._create_application()
+        version = self._add_resume_version(self.other_resume)
+        result = self.client.patch(f"/applications/{app['id']}/resume", json={"resume_version_id": version.id})
+        self.assertEqual(404, result.status_code, result.text)
+
+    def test_link_approved_version_records_single_timeline_event(self):
+        app = self._create_application()
+        version = self._add_resume_version(self.own_resume, job_id=self.job.id)
+        for _ in range(2):
+            result = self.client.patch(f"/applications/{app['id']}/resume", json={"resume_version_id": version.id})
+            self.assertEqual(200, result.status_code, result.text)
+        updated = result.json()
+        self.assertEqual(version.id, updated["resume_version_id"])
+        self.assertEqual(self.own_resume.id, updated["resume_id"])
+        self.assertEqual([version.id], [event["resume_version_id"] for event in updated["timeline"]
+                                       if event.get("event") == "resume_linked"])
 
     def test_application_rejects_another_students_resume_version(self):
         version = self._add_resume_version(self.other_resume)

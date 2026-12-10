@@ -1,7 +1,8 @@
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from models.application_model import Application
 from models.database import get_db
@@ -11,13 +12,14 @@ from models.resume_version_model import ResumeVersion
 from models.schemas import (
     ApplicationCreateModel,
     ApplicationDetailsUpdateModel,
+    ApplicationResumeLinkModel,
     ApplicationResponseModel,
     ApplicationStatusUpdateModel,
 )
 from models.user_model import User
 from models.user_job_model import UserJob
 from services.application_autopsy_service import CLOSED_OUTCOMES, run_application_autopsy
-from services.application_service import build_new_application, change_status
+from services.application_service import ALLOWED_TRANSITIONS, build_new_application, change_status
 from services.fit_report_service import compute_fit_report, find_fit_report, fit_report_response
 from services.interview_stress_test_service import generate_resume_defense_matrix
 from services.user_job_service import find_user_job, set_user_job_state
@@ -47,18 +49,12 @@ def create_application(
             raise HTTPException(status_code=404, detail="Resume not found.")
 
     if request.resume_version_id:
-        version = db.query(ResumeVersion).filter(
-            ResumeVersion.id == request.resume_version_id,
-            ResumeVersion.user_id == current_user.id,
-        ).first()
-        if not version:
-            raise HTTPException(status_code=404, detail="Resume version not found.")
-        if version.approval_status != "approved":
-            raise HTTPException(status_code=422, detail="Approve this resume version before linking it.")
-        if version.job_id and version.job_id != request.job_id:
-            raise HTTPException(status_code=422, detail="This resume version belongs to a different job.")
+        version = _eligible_resume_version(db, current_user.id, request.job_id, request.resume_version_id, invalid_status=422)
         if request.resume_id and version.resume_id != request.resume_id:
             raise HTTPException(status_code=422, detail="The resume and version do not match.")
+        resume_id = version.resume_id
+    else:
+        resume_id = request.resume_id
 
     existing = db.query(Application).filter(
         Application.user_id == current_user.id,
@@ -72,7 +68,7 @@ def create_application(
     try:
         application_data = build_new_application(
             request.job_id,
-            request.resume_id,
+            resume_id,
             request.confirmed,
             resume_version_id=request.resume_version_id,
         )
@@ -96,9 +92,19 @@ def get_all_applications(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return db.query(Application).filter(
+    return db.query(Application).options(joinedload(Application.job)).filter(
         Application.user_id == current_user.id
     ).order_by(Application.created_at.desc()).all()
+
+
+@router.get("/transitions")
+def get_application_transitions(current_user: User = Depends(get_current_user)):
+    statuses = list(ALLOWED_TRANSITIONS)
+    return {
+        "statuses": statuses,
+        "transitions": {status: [target for target in statuses if target in targets]
+                        for status, targets in ALLOWED_TRANSITIONS.items()},
+    }
 
 
 @router.get("/{application_id}", response_model=ApplicationResponseModel)
@@ -118,10 +124,11 @@ def update_application_status(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    application = _get_owned_application(db, application_id, current_user.id)
+    application = _get_owned_application(db, application_id, current_user.id, lock=True)
+    follow_up_at = request.follow_up_at if "follow_up_at" in request.model_fields_set else application.follow_up_at
 
     try:
-        status_change = change_status(application.status, request.status, "user")
+        status_change = change_status(application.status, request.status, "user", follow_up_at=follow_up_at)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
@@ -134,9 +141,34 @@ def update_application_status(
         application.notes = request.notes
     if "deadline" in request.model_fields_set:
         application.deadline = request.deadline
-    if "follow_up_at" in request.model_fields_set:
-        application.follow_up_at = request.follow_up_at
+    if "follow_up_at" in status_change or "follow_up_at" in request.model_fields_set:
+        application.follow_up_at = status_change.get("follow_up_at", follow_up_at)
 
+    db.commit()
+    db.refresh(application)
+    return application
+
+
+@router.patch("/{application_id}/resume", response_model=ApplicationResponseModel)
+def link_resume_version(
+    application_id: str,
+    request: ApplicationResumeLinkModel,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    application = _get_owned_application(db, application_id, current_user.id, lock=True)
+    version = _eligible_resume_version(db, current_user.id, application.job_id, request.resume_version_id)
+    if application.resume_version_id == version.id:
+        return application
+    application.resume_id = version.resume_id
+    application.resume_version_id = version.id
+    application.timeline = [*(application.timeline or []), {
+        "event": "resume_linked",
+        "resume_version_id": version.id,
+        "status": application.status,
+        "source": "user",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }]
     db.commit()
     db.refresh(application)
     return application
@@ -274,12 +306,26 @@ def _resolve_application_context(db: Session, application: Application, user_id:
     }
 
 
-def _get_owned_application(db, application_id, user_id):
-    application = db.query(Application).filter(
+def _get_owned_application(db, application_id, user_id, *, lock=False):
+    query = db.query(Application).options(joinedload(Application.job)).filter(
         Application.id == application_id,
         Application.user_id == user_id,
-    ).first()
+    )
+    if lock:
+        query = query.with_for_update(of=Application).populate_existing()
+    application = query.first()
 
     if not application:
         raise HTTPException(status_code=404, detail="Application not found.")
     return application
+
+
+def _eligible_resume_version(db, user_id, job_id, version_id, *, invalid_status=400):
+    version = db.query(ResumeVersion).filter(ResumeVersion.id == version_id, ResumeVersion.user_id == user_id).first()
+    if version is None:
+        raise HTTPException(status_code=404, detail="Resume version not found.")
+    if version.approval_status != "approved":
+        raise HTTPException(status_code=invalid_status, detail="Approve this resume version before linking it.")
+    if version.job_id and version.job_id != job_id:
+        raise HTTPException(status_code=invalid_status, detail="This resume version belongs to a different job.")
+    return version
