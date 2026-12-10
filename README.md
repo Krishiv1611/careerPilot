@@ -60,7 +60,7 @@ DATABASE_URL=postgresql://careerpilot:careerpilot@localhost:5432/careerpilot
 SECRET_KEY=replace-with-a-long-random-secret
 ```
 
-For a production HTTPS deployment set `ENVIRONMENT=production` and `COOKIE_SECURE=true` (the backend refuses to boot otherwise).
+For a production HTTPS deployment, set `ENVIRONMENT=production` and `COOKIE_SECURE=true`. Apply the schema with `uv run alembic upgrade head` against the deployment database before serving traffic. The backend Docker image applies the migrations at startup.
 
 **Same-origin API (required for login to persist):** the frontend calls `/api` on its own domain.
 - Vercel: replace `REPLACE-WITH-RENDER-HOST` in `frontend/vercel.json` with your Render service host and do **not** set `VITE_BACKEND_URL` for the production build.
@@ -148,18 +148,39 @@ PDF export embeds a Unicode font. It uses `backend/assets/fonts/NotoSans-Regular
 
 ## Verification
 
-Run from the repository root:
+Run the backend and repository checks from the repository root. These commands use an isolated SQLite database.
 
 ```powershell
 uv lock --check
-uv run python -m unittest discover -s backend\tests -p "test_*.py" -v
-uv run python -m unittest discover -s tests -p "test_*.py" -v
-uv run python -m compileall -q backend
+uv sync --locked
+$env:ENVIRONMENT = 'test'
+$env:DATABASE_URL = 'sqlite:///:memory:'
+$env:CAREERPILOT_ALLOW_SQLITE_FOR_TESTS = 'true'
+$env:SECRET_KEY = 'careerpilot-local-test-key-only'
+uv run --no-sync python -m unittest discover -s backend/tests -p 'test_*.py'
+uv run --no-sync python -m unittest discover -s tests -p 'test_*.py'
+```
+
+Run PostgreSQL migrations against an empty PostgreSQL 16 test database, then verify the schema against the SQLAlchemy models.
+
+```powershell
+$env:DATABASE_URL = 'postgresql://careerpilot:ci@127.0.0.1:5432/careerpilot_ci'
+$env:CAREERPILOT_VERIFY_POSTGRES = '1'
+uv run --no-sync alembic upgrade head
+uv run --no-sync python -m unittest discover -s backend/tests -p 'test_migration_contract.py'
+```
+
+Run the frontend checks from the repository root.
+
+```powershell
 cd frontend
-npm test
+npm ci
 npm run lint
+npm test
 npm run build
 ```
+
+From the repository root, build both images with `docker build backend` and `docker build frontend`. GitHub Actions runs the backend, PostgreSQL migration, frontend, and Docker jobs for pushes and pull requests. [CI workflow](.github/workflows/ci.yml)
 
 ## Current safety boundaries
 

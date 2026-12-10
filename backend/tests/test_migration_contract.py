@@ -3,13 +3,15 @@ from datetime import datetime
 from pathlib import Path
 import sys
 import tempfile
-from unittest import TestCase
+from unittest import TestCase, skipUnless
 
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import MetaData, Table, create_engine, select
+from sqlalchemy.engine import make_url
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +22,13 @@ os.environ.setdefault("CAREERPILOT_ALLOW_SQLITE_FOR_TESTS", "true")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough")
 
 
+def _alembic_config() -> Config:
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_ROOT / "migrations"))
+    config.set_main_option("prepend_sys_path", str(BACKEND_ROOT))
+    return config
+
+
 def _upgrade(database_url: str, revision: str = "head") -> None:
     previous = {
         key: os.environ.get(key)
@@ -28,10 +37,7 @@ def _upgrade(database_url: str, revision: str = "head") -> None:
     os.environ["DATABASE_URL"] = database_url
     os.environ["CAREERPILOT_ALLOW_SQLITE_FOR_TESTS"] = "true"
     try:
-        config = Config(str(PROJECT_ROOT / "alembic.ini"))
-        config.set_main_option("script_location", str(BACKEND_ROOT / "migrations"))
-        config.set_main_option("prepend_sys_path", str(BACKEND_ROOT))
-        command.upgrade(config, revision)
+        command.upgrade(_alembic_config(), revision)
     finally:
         for key, value in previous.items():
             if value is None:
@@ -58,6 +64,24 @@ class MigrationContractTests(TestCase):
                 engine.dispose()
 
         self.assertEqual(diff, [], f"Model/migration drift: {diff}")
+
+    @skipUnless(os.environ.get("CAREERPILOT_VERIFY_POSTGRES") == "1", "requires a migrated PostgreSQL database")
+    def test_postgres_schema_matches_models_exactly(self):
+        from models.database import Base
+
+        database_url = make_url(os.environ["DATABASE_URL"])
+        self.assertEqual(database_url.get_backend_name(), "postgresql")
+        engine = create_engine(database_url)
+        try:
+            with engine.connect() as connection:
+                context = MigrationContext.configure(connection)
+                expected_heads = ScriptDirectory.from_config(_alembic_config()).get_heads()
+                self.assertCountEqual(context.get_current_heads(), expected_heads)
+                diff = compare_metadata(context, Base.metadata)
+        finally:
+            engine.dispose()
+
+        self.assertEqual(diff, [], f"PostgreSQL model/migration drift: {diff}")
 
     def test_fit_report_migration_preserves_previous_match_attempts(self):
         with tempfile.TemporaryDirectory() as temp_dir:

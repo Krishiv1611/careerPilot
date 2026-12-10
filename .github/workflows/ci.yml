@@ -1,0 +1,86 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: 'sqlite:///:memory:'
+      CAREERPILOT_ALLOW_SQLITE_FOR_TESTS: 'true'
+      SECRET_KEY: careerpilot-ci-test-key-only
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv lock --check
+      - run: uv sync --locked
+      - run: uv run --no-sync python -m unittest discover -s backend/tests -p 'test_*.py'
+      - run: uv run --no-sync python -m unittest discover -s tests -p 'test_*.py'
+
+  migrations-postgres:
+    runs-on: ubuntu-latest
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql://careerpilot:ci@127.0.0.1:5432/careerpilot_ci
+      CAREERPILOT_VERIFY_POSTGRES: '1'
+      SECRET_KEY: careerpilot-ci-test-key-only
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: careerpilot
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: careerpilot_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U careerpilot -d careerpilot_ci'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --no-sync alembic upgrade head
+      - run: uv run --no-sync python -m unittest discover -s backend/tests -p 'test_migration_contract.py'
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker build --tag careerpilot-backend:ci backend
+      - run: docker build --tag careerpilot-frontend:ci frontend
