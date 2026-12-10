@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -18,16 +18,19 @@ import {
   User,
 } from 'lucide-react';
 
+import { apiErrorMessage } from '../app/api-errors';
 import { useAuth } from '../context/auth-context';
 import {
-  fetchGitHubProfile,
-  fetchLeetCodeProfile,
   getAllApplications,
   getAllResumes,
   getCandidateProfile,
+  getPlatformAccounts,
   getResumeVersions,
   getSavedJobs,
   importLinkedInProfile,
+  refreshPlatformAccount,
+  removePlatformAccount,
+  savePlatformAccount,
 } from '../services/api';
 import {
   StudioBadge,
@@ -42,6 +45,22 @@ const GITHUB_ERRORS = new Map([
   ['already_linked', 'This GitHub installation is already linked to another CareerPilot account.'],
 ]);
 
+function ProfileLink({ account, busy, onRemove }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <p className="text-sm font-semibold">@{account.handle}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {account.verified_at ? 'Ownership verified' : 'Ownership unverified'} · Last synced {new Date(account.fetched_at).toLocaleString('en-IN')}
+        </p>
+      </div>
+      <button type="button" disabled={busy} onClick={onRemove} className="text-xs font-semibold text-primary disabled:opacity-50">
+        Remove profile
+      </button>
+    </div>
+  );
+}
+
 const Settings = () => {
   const { user, logout } = useAuth();
   const [searchParams] = useSearchParams();
@@ -52,14 +71,18 @@ const Settings = () => {
   // LeetCode state
   const [leetcodeUsername, setLeetcodeUsername] = useState('');
   const [leetcodeLoading, setLeetcodeLoading] = useState(false);
-  const [leetcodeData, setLeetcodeData] = useState(null);
+  const [leetcodeAccount, setLeetcodeAccount] = useState(null);
   const [leetcodeError, setLeetcodeError] = useState('');
 
   // GitHub state
   const [githubUsername, setGithubUsername] = useState('');
   const [githubLoading, setGithubLoading] = useState(false);
-  const [githubData, setGithubData] = useState(null);
+  const [githubAccount, setGithubAccount] = useState(null);
   const [githubError, setGithubError] = useState('');
+  const leetcodeData = leetcodeAccount?.last_snapshot;
+  const githubData = githubAccount?.last_snapshot;
+  const leetcodeSubmitLabel = leetcodeUsername.trim() === leetcodeAccount?.handle ? 'Refresh profile' : 'Save profile';
+  const githubSubmitLabel = githubUsername.trim().toLowerCase() === githubAccount?.handle ? 'Refresh profile' : 'Save profile';
 
   // LinkedIn state
   const [linkedinText, setLinkedinText] = useState('');
@@ -71,6 +94,30 @@ const Settings = () => {
   const [copiedKey, setCopiedKey] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getPlatformAccounts(controller.signal).then((accounts) => {
+      if (controller.signal.aborted) return;
+      const leetcode = accounts.find(({ provider }) => provider === 'leetcode');
+      const github = accounts.find(({ provider }) => provider === 'github');
+      if (leetcode) {
+        setLeetcodeAccount((current) => current || leetcode);
+        setLeetcodeUsername((current) => current || leetcode.handle);
+      }
+      if (github) {
+        setGithubAccount((current) => current || github);
+        setGithubUsername((current) => current || github.handle);
+      }
+    }, (error) => {
+      if (!controller.signal.aborted) {
+        const message = apiErrorMessage(error, 'Saved profiles could not be loaded.');
+        setLeetcodeError(message);
+        setGithubError(message);
+      }
+    });
+    return () => controller.abort();
+  }, []);
 
   const copyText = (text, key) => {
     navigator.clipboard.writeText(text);
@@ -84,14 +131,14 @@ const Settings = () => {
     setLeetcodeLoading(true);
     setLeetcodeError('');
     try {
-      const data = await fetchLeetCodeProfile(leetcodeUsername.trim());
-      if (!data.found && data.total_solved === 0) {
-        setLeetcodeError('No public LeetCode profile found for that handle.');
-      } else {
-        setLeetcodeData(data);
-      }
-    } catch {
-      setLeetcodeError('Could not fetch LeetCode data. Please verify username.');
+      const handle = leetcodeUsername.trim();
+      const account = handle === leetcodeAccount?.handle
+        ? await refreshPlatformAccount('leetcode')
+        : await savePlatformAccount('leetcode', handle);
+      setLeetcodeAccount(account);
+      setLeetcodeUsername(account.handle);
+    } catch (error) {
+      setLeetcodeError(apiErrorMessage(error, 'LeetCode profile could not be saved.'));
     } finally {
       setLeetcodeLoading(false);
     }
@@ -103,16 +150,38 @@ const Settings = () => {
     setGithubLoading(true);
     setGithubError('');
     try {
-      const data = await fetchGitHubProfile(githubUsername.trim());
-      if (!data.found && data.public_repos === 0) {
-        setGithubError('No public GitHub repositories found for that handle.');
-      } else {
-        setGithubData(data);
-      }
-    } catch {
-      setGithubError('Could not fetch GitHub data. Please verify username.');
+      const handle = githubUsername.trim().toLowerCase();
+      const account = handle === githubAccount?.handle
+        ? await refreshPlatformAccount('github')
+        : await savePlatformAccount('github', handle);
+      setGithubAccount(account);
+      setGithubUsername(account.handle);
+    } catch (error) {
+      setGithubError(apiErrorMessage(error, 'GitHub profile could not be saved.'));
     } finally {
       setGithubLoading(false);
+    }
+  };
+
+  const unlinkProfile = async (provider) => {
+    const leetcode = provider === 'leetcode';
+    const setLoading = leetcode ? setLeetcodeLoading : setGithubLoading;
+    const setError = leetcode ? setLeetcodeError : setGithubError;
+    setLoading(true);
+    setError('');
+    try {
+      await removePlatformAccount(provider);
+      if (leetcode) {
+        setLeetcodeAccount(null);
+        setLeetcodeUsername('');
+      } else {
+        setGithubAccount(null);
+        setGithubUsername('');
+      }
+    } catch (error) {
+      setError(apiErrorMessage(error, 'Profile could not be removed.'));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -186,13 +255,13 @@ const Settings = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-foreground">LeetCode Public Connector</h2>
+              <h2 className="text-base font-bold text-foreground">LeetCode public profile</h2>
               <StudioBadge variant="amber" size="xs">
-                Algorithmic Evidence
+                Public statistics
               </StudioBadge>
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Query problem-solving telemetry directly from public GraphQL endpoints.
+              Save public problem-solving statistics from a LeetCode profile.
             </p>
           </div>
         </div>
@@ -212,7 +281,7 @@ const Settings = () => {
             loading={leetcodeLoading}
             disabled={leetcodeLoading || !leetcodeUsername.trim()}
           >
-            {leetcodeLoading ? 'Querying LeetCode...' : 'Fetch Stats'}
+            {leetcodeLoading ? 'Loading…' : leetcodeSubmitLabel}
           </StudioButton>
         </form>
 
@@ -225,6 +294,7 @@ const Settings = () => {
 
         {leetcodeData && (
           <div className="rounded-xl border border-border bg-muted p-4 space-y-3">
+            <ProfileLink account={leetcodeAccount} busy={leetcodeLoading} onRemove={() => unlinkProfile('leetcode')} />
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-lg bg-card p-3 border border-border">
                 <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase">
@@ -260,34 +330,6 @@ const Settings = () => {
               </div>
             </div>
 
-            {leetcodeData.bullet_point && (
-              <div className="rounded-xl border border-border bg-muted p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold text-amber-700 flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Verified Resume STAR Bullet:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => copyText(leetcodeData.bullet_point, 'leetcode-bullet')}
-                    className="inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
-                  >
-                    {copiedKey === 'leetcode-bullet' ? (
-                      <>
-                        <Check className="h-3 w-3 text-emerald-700" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3 text-muted-foreground" /> Copy Bullet
-                      </>
-                    )}
-                  </button>
-                </div>
-                <p className="text-xs font-mono leading-relaxed text-foreground">
-                  {leetcodeData.bullet_point}
-                </p>
-              </div>
-            )}
           </div>
         )}
       </StudioCard>
@@ -300,13 +342,13 @@ const Settings = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-foreground">GitHub Public Repository Hub</h2>
+              <h2 className="text-base font-bold text-foreground">GitHub public profile</h2>
               <StudioBadge variant="cyan" size="xs">
-                Code Telemetry
+                Public repositories
               </StudioBadge>
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Aggregate public repositories, star counts, and language heuristics for evidence.
+              Save a public GitHub profile and view a sample of its repositories.
             </p>
           </div>
         </div>
@@ -326,7 +368,7 @@ const Settings = () => {
             loading={githubLoading}
             disabled={githubLoading || !githubUsername.trim()}
           >
-            {githubLoading ? 'Syncing Repos...' : 'Sync Repos'}
+            {githubLoading ? 'Loading…' : githubSubmitLabel}
           </StudioButton>
         </form>
 
@@ -339,6 +381,7 @@ const Settings = () => {
 
         {githubData && (
           <div className="rounded-xl border border-border bg-muted p-4 space-y-3">
+            <ProfileLink account={githubAccount} busy={githubLoading} onRemove={() => unlinkProfile('github')} />
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="rounded-lg bg-card p-3 border border-border">
                 <span className="text-[10px] font-mono font-bold text-muted-foreground uppercase">
@@ -350,7 +393,7 @@ const Settings = () => {
               </div>
               <div className="rounded-lg bg-card p-3 border border-border">
                 <span className="text-[10px] font-mono font-bold text-amber-700 uppercase flex items-center gap-1">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-700" /> Total Stars
+                  <Star className="h-3 w-3 fill-amber-400 text-amber-700" /> Stars in sample
                 </span>
                 <p className="mt-1 text-lg font-bold font-mono text-foreground">
                   {githubData.total_stars}
@@ -358,20 +401,21 @@ const Settings = () => {
               </div>
               <div className="rounded-lg bg-card p-3 border border-border col-span-2 sm:col-span-1">
                 <span className="text-[10px] font-mono font-bold text-primary uppercase">
-                  Top Languages
+                  Languages in sample
                 </span>
                 <p className="mt-1 text-xs font-mono font-bold text-foreground truncate">
-                  {githubData.top_languages.join(', ') || 'N/A'}
+                  {githubData.top_languages.join(', ') || 'None in sample'}
                 </p>
               </div>
             </div>
 
+            <p className="text-xs text-muted-foreground">Sample of {githubData.sample_size} public repositories, excluding forks.</p>
             {githubData.bullet_point && (
               <div className="rounded-xl border border-border bg-muted p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono font-bold text-primary flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5" />
-                    Verified Project STAR Bullet:
+                    Verified GitHub portfolio summary
                   </span>
                   <button
                     type="button"

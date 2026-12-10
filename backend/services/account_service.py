@@ -18,6 +18,7 @@ from models.github_evidence_model import GitHubEvidence
 from models.growth_priority_model import GrowthPriority
 from models.job_model import Job
 from models.match_model import MatchResult
+from models.platform_account_model import PlatformAccount
 from models.resume_model import Resume
 from models.resume_version_model import ResumeVersion
 from models.usage_model import UsageEvent
@@ -38,6 +39,7 @@ EXPORT_TABLES = [
     ("applications", Application),
     ("match_results", MatchResult),
     ("github_connections", GitHubConnection),
+    ("platform_accounts", PlatformAccount),
     ("github_evidence", GitHubEvidence),
     ("growth_priorities", GrowthPriority),
     ("usage_events", UsageEvent),
@@ -46,7 +48,7 @@ HIDDEN_COLUMNS = {"hashed_password", "stored_filename", "token_version", "token_
 
 # Children before parents so foreign keys never block a delete.
 DELETE_ORDER = [GitHubEvidence, Application, MatchResult, ResumeVersion, Resume, UserJob,
-                GrowthPriority, CandidateProfile, GitHubConnection, UsageEvent, AuthToken]
+                GrowthPriority, CandidateProfile, PlatformAccount, GitHubConnection, UsageEvent, AuthToken]
 
 
 def _jsonable(value):

@@ -255,14 +255,23 @@ export const generateOutreach = async (payload) => {
     return response.data;
 };
 
-export const fetchLeetCodeProfile = async (username) => {
-    const response = await api.post('/connectors/leetcode', { username });
+export const getPlatformAccounts = async (signal) => {
+    const response = await api.get('/connectors', { signal });
     return response.data;
 };
 
-export const fetchGitHubProfile = async (username) => {
-    const response = await api.post('/connectors/github', { username });
+export const savePlatformAccount = async (provider, handle) => {
+    const response = await api.put(`/connectors/${provider}`, { handle });
     return response.data;
+};
+
+export const refreshPlatformAccount = async (provider) => {
+    const response = await api.post(`/connectors/${provider}/refresh`);
+    return response.data;
+};
+
+export const removePlatformAccount = async (provider) => {
+    await api.delete(`/connectors/${provider}`);
 };
 
 export const importLinkedInProfile = async (text) => {

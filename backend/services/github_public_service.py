@@ -1,97 +1,67 @@
-import json
-import logging
+from collections import Counter
 import re
-import urllib.request
-import urllib.error
 
-logger = logging.getLogger(__name__)
+import httpx
+
+from config import get_settings
+from services.connector_result import ConnectorResult, classify_http_failure, connector_result
+
+
 REPOSITORY_SAMPLE_LIMIT = 30
 
 
-def _query_github_api(username: str) -> list[dict] | None:
-    url = f"https://api.github.com/users/{username}/repos?type=owner&sort=updated&per_page={REPOSITORY_SAMPLE_LIMIT}"
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "CareerPilot-CoPilot/1.0",
-            "Accept": "application/vnd.github.v3+json",
-        },
-    )
+def fetch_github_summary(username: str, *, transport: httpx.BaseTransport | None = None) -> ConnectorResult:
+    """Fetch a public profile and a bounded sample of its public repositories."""
+    username = username.strip().lstrip("@")
+    if not re.fullmatch(r"[a-zA-Z0-9-]{1,39}", username):
+        return connector_result("not_found")
+
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "CareerPilot"}
+    token = get_settings().github_token
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     try:
-        with urllib.request.urlopen(req, timeout=8) as response:
-            if response.status == 200:
-                return json.loads(response.read().decode("utf-8"))
-    except Exception as err:
-        logger.debug(f"GitHub query failed for {username}: {err}")
-    return None
+        with httpx.Client(base_url="https://api.github.com", headers=headers, timeout=8, transport=transport) as client:
+            profile_response = client.get(f"/users/{username}")
+            if profile_response.status_code != 200:
+                return classify_http_failure(profile_response)
+            profile = profile_response.json()
+            response = client.get(f"/users/{username}/repos", params={"type": "owner", "sort": "updated",
+                                                                   "per_page": REPOSITORY_SAMPLE_LIMIT})
+            if response.status_code != 200:
+                return classify_http_failure(response, resource_lookup=False)
+            repos = response.json()
 
-
-def fetch_github_summary(username: str) -> dict:
-    """Fetch public repositories and star summary for candidate GitHub profile."""
-    clean_username = username.strip().lstrip("@")
-    repos = _query_github_api(clean_username) if re.fullmatch(r"[a-zA-Z0-9-]{1,39}", clean_username) else None
-
-    if repos is None or not isinstance(repos, list):
-        return {
-            "username": clean_username,
-            "found": False,
-            "public_repos": 0,
+        projects = [
+            {"name": repo["name"], "description": repo.get("description") or "",
+             "stars": int(repo.get("stargazers_count") or 0), "language": repo.get("language"), "url": repo.get("html_url")}
+            for repo in repos if repo.get("private") is False and not repo.get("fork")
+        ]
+        counts = Counter(project["language"] for project in projects if project["language"])
+        projects.sort(key=lambda project: (-project["stars"], project["name"]))
+        return connector_result("ok", {
+            "username": profile["login"],
+            "public_repos": int(profile["public_repos"]),
             "sample_limit": REPOSITORY_SAMPLE_LIMIT,
-            "total_stars": 0,
-            "top_languages": [],
-            "top_projects": [],
-            "bullet_point": "",
-        }
-
-    total_stars = 0
-    language_counts = {}
-    top_projects = []
-
-    original_repos = [repository for repository in repos if not repository.get("fork")]
-    for r in original_repos:
-        stars = r.get("stargazers_count", 0)
-        total_stars += stars
-        lang = r.get("language")
-        if lang:
-            language_counts[lang] = language_counts.get(lang, 0) + 1
-
-        top_projects.append({
-            "name": r.get("name"),
-            "description": r.get("description") or "",
-            "stars": stars,
-            "language": lang,
-            "url": r.get("html_url"),
+            "sample_size": len(projects),
+            "total_stars": sum(project["stars"] for project in projects),
+            "top_languages": [language for language, _ in counts.most_common(4)],
+            "top_projects": projects[:5],
         })
-
-    sorted_langs = sorted(language_counts.keys(), key=lambda k: language_counts[k], reverse=True)[:4]
-    top_projects.sort(key=lambda p: p["stars"], reverse=True)
-
-    summary = {
-        "username": clean_username,
-        "found": True,
-        "public_repos": len(original_repos),
-        "sample_limit": REPOSITORY_SAMPLE_LIMIT,
-        "total_stars": total_stars,
-        "top_languages": sorted_langs,
-        "top_projects": top_projects[:5],
-    }
-    summary["bullet_point"] = format_github_bullet(summary)
-    return summary
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+        return connector_result("upstream_error")
 
 
 def format_github_bullet(summary: dict) -> str:
-    """Format GitHub activity into a resume project bullet."""
-    repos = summary.get("public_repos", 0)
-    stars = summary.get("total_stars", 0)
-    langs = summary.get("top_languages", [])
-
-    if not repos:
+    """Describe the public sample for a profile with independently verified ownership."""
+    sample = summary.get("sample_size", 0)
+    if not sample:
         return ""
-
-    parts = [f"GitHub portfolio includes {repos} public {'repository' if repos == 1 else 'repositories'}"]
-    if langs:
-        parts.append(f"using {', '.join(langs)}")
-    if stars > 0:
-        parts.append(f"with {stars} stars across these repositories")
-
-    return " ".join(parts) + "."
+    stars = summary.get("total_stars", 0)
+    languages = summary.get("top_languages") or []
+    portfolio = f"GitHub portfolio sample: {sample} public {'repository' if sample == 1 else 'repositories'}"
+    if languages:
+        portfolio += f" using {', '.join(languages)}"
+    if stars:
+        portfolio += f" with {stars} {'star' if stars == 1 else 'stars'} across the sample"
+    return portfolio + "."
