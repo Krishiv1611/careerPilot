@@ -1,5 +1,4 @@
 from io import BytesIO
-import unittest
 from unittest import TestCase
 
 from support import ApiHarness
@@ -7,7 +6,6 @@ from support import ApiHarness
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 
-from services import ats_pdf_service
 from services.ats_pdf_service import generate_ats_pdf
 from services.text_cleaner import TextCleaner
 
@@ -63,8 +61,6 @@ class UnicodePdfTests(TestCase):
         for expected in ["Café", "Zürich", "—", "’"]:
             self.assertIn(expected, text)
 
-    @unittest.skipUnless(ats_pdf_service.UNICODE_FONT_FAMILY == "NotoSans",
-                         "Noto Sans font files are not bundled yet")
     def test_rupee_survives_pdf_with_noto(self):
         text = pdf_text(generate_ats_pdf(TextCleaner.clean_text(SOURCE)).getvalue())
         self.assertIn("₹2", text)

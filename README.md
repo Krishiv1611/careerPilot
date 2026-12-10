@@ -144,7 +144,7 @@ Repair job descriptions that were stored as escaped HTML before 2026-12-09:
 cd backend && uv run python -m scripts.repair_job_descriptions
 ```
 
-PDF export embeds a Unicode font. It uses `backend/assets/fonts/NotoSans-Regular.ttf` and `NotoSans-Bold.ttf` when present (needed for ₹ and non-Latin scripts) and otherwise falls back to ReportLab's bundled Vera (Latin accents, dashes, quotes, bullets).
+PDF export embeds Noto Sans for accented Latin text, typographic punctuation, and the rupee symbol. Resume text retains Indic characters during upload. Full Indic script rendering in PDFs is pending. [Noto Sans font license](backend/assets/fonts/OFL.txt)
 
 ## Verification
 
