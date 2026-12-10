@@ -8,20 +8,18 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from agents.career_supervisor import run_career_workflow
 from models.database import get_db
 from models.job_model import Job
 from models.resume_model import Resume
 from models.resume_version_model import ResumeVersion
 from models.user_model import User
 from services.ats_pdf_service import generate_ats_pdf
-from services.ats_scorer_service import calculate_ats_score
 from services.cover_letter_service import generate_tailored_cover_letter
 from services.docx_resume_service import create_tailored_docx
+from services.fit_report_service import compute_fit_report, fit_preview_for_version, fit_report_response
 from services.matching_service import match_resume_to_job
-from services.recruiter_xray_service import analyze_recruiter_xray
 from services.llm_client import LLMUnavailable, ai_unavailable_http
-from services.resume_tailoring_service import edit_resume_text
+from services.resume_tailoring_service import build_project_suggestions, edit_resume_text
 from services.tailor_service import tailor_for_job
 from services.resume_diff_service import apply_change_decisions, build_line_changes
 from services.user_job_service import find_user_job
@@ -29,11 +27,6 @@ from utils.auth import get_current_user
 
 
 router = APIRouter(prefix="/resume-studio", tags=["Resume Studio"])
-
-
-class EvidenceReviewRequest(BaseModel):
-    resume_text: str = Field(max_length=50_000)
-    job_description: str | None = Field(default=None, max_length=50_000)
 
 
 class ApplicationPackRequest(BaseModel):
@@ -73,14 +66,6 @@ class ResumeReviewRequest(BaseModel):
     decisions: list[ResumeChangeDecision]
 
 
-@router.post("/evidence-review")
-def review_resume_evidence(
-    payload: EvidenceReviewRequest,
-    current_user: User = Depends(get_current_user),
-):
-    return analyze_recruiter_xray(payload.resume_text, payload.job_description or "")
-
-
 @router.post("/application-pack")
 def get_application_pack(
     payload: ApplicationPackRequest,
@@ -103,6 +88,7 @@ def analyze_resume(
 ):
     resume = _get_owned_resume(db, request.resume_id, current_user.id)
     job_description = (request.job_description or "").strip()
+    job = None
 
     if request.job_id:
         user_job = find_user_job(db, current_user.id, request.job_id)
@@ -115,12 +101,6 @@ def analyze_resume(
     if not job_description:
         raise HTTPException(status_code=400, detail="Add a job description to continue.")
 
-    workflow_result = run_career_workflow({
-        "task": "analyze_resume",
-        "resume_text": resume.raw_text,
-        "job_description": job_description,
-    })
-    analysis = workflow_result["resume_analysis"]
     version = ResumeVersion(
         id=str(uuid4()),
         user_id=current_user.id,
@@ -132,18 +112,24 @@ def analyze_resume(
         changes=[],
         approval_status="draft",
         provenance="rule:analysis",
-        requirements=analysis["requirements"],
-        matched_skills=analysis["matched_skills"],
-        missing_skills=analysis["missing_skills"],
-        evidence_map=analysis["evidence_map"],
-        project_suggestions=analysis["project_suggestions"],
         prompt_history=[],
         template_mode="same_docx_template" if resume.file_type == "docx" else "clean_pdf",
     )
+    match_fields = ("requirements", "matched_skills", "missing_skills", "evidence_map")
+    if job is not None:
+        match = compute_fit_report(db, user=current_user, job=job, resume_version=version)
+        analysis = {field: getattr(match, field) for field in match_fields}
+        report = fit_report_response(match)
+    else:
+        analysis = match_resume_to_job(version.content, version.job_description)
+        report = fit_preview_for_version(version, analysis)
+    for field in match_fields:
+        setattr(version, field, analysis[field])
+    version.project_suggestions = build_project_suggestions(version.missing_skills)
     db.add(version)
     db.commit()
     db.refresh(version)
-    return {**_version_response(version), "content_changes": []}
+    return {**_version_response(version), "content_changes": [], "fit_report": report}
 
 
 @router.post("/tailor")
@@ -395,10 +381,6 @@ def _get_owned_version(db, version_id, user_id):
 
 
 def _version_response(version):
-    ats_diag = calculate_ats_score(
-        version.content or version.base_content or "",
-        version.job_description or "",
-    )
     return {
         "id": version.id,
         "resume_id": version.resume_id,
@@ -418,8 +400,6 @@ def _version_response(version):
         "prompt_history": version.prompt_history or [],
         "template_mode": version.template_mode,
         "provenance": version.provenance or "manual",
-        "ats_score": ats_diag["overall_score"],
-        "ats_diagnostic": ats_diag,
         "created_at": version.created_at,
     }
 

@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from pathlib import Path
 import sys
 import tempfile
@@ -8,7 +9,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import create_engine
+from sqlalchemy import MetaData, Table, create_engine, select
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +20,7 @@ os.environ.setdefault("CAREERPILOT_ALLOW_SQLITE_FOR_TESTS", "true")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough")
 
 
-def _upgrade_to_head(database_url: str) -> None:
+def _upgrade(database_url: str, revision: str = "head") -> None:
     previous = {
         key: os.environ.get(key)
         for key in ("DATABASE_URL", "CAREERPILOT_ALLOW_SQLITE_FOR_TESTS")
@@ -30,7 +31,7 @@ def _upgrade_to_head(database_url: str) -> None:
         config = Config(str(PROJECT_ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(BACKEND_ROOT / "migrations"))
         config.set_main_option("prepend_sys_path", str(BACKEND_ROOT))
-        command.upgrade(config, "head")
+        command.upgrade(config, revision)
     finally:
         for key, value in previous.items():
             if value is None:
@@ -46,7 +47,7 @@ class MigrationContractTests(TestCase):
 
         with tempfile.TemporaryDirectory() as temp_dir:
             database_url = f"sqlite:///{(Path(temp_dir) / 'careerpilot.db').as_posix()}"
-            _upgrade_to_head(database_url)
+            _upgrade(database_url)
             engine = create_engine(database_url)
             try:
                 with engine.connect() as connection:
@@ -57,3 +58,37 @@ class MigrationContractTests(TestCase):
                 engine.dispose()
 
         self.assertEqual(diff, [], f"Model/migration drift: {diff}")
+
+    def test_fit_report_migration_preserves_previous_match_attempts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database_url = f"sqlite:///{(Path(temp_dir) / 'careerpilot.db').as_posix()}"
+            _upgrade(database_url, "20261209_05a")
+            engine = create_engine(database_url)
+            try:
+                metadata = MetaData()
+                users = Table("users", metadata, autoload_with=engine)
+                resumes = Table("resumes", metadata, autoload_with=engine)
+                jobs = Table("jobs", metadata, autoload_with=engine)
+                matches = Table("match_results", metadata, autoload_with=engine)
+                with engine.begin() as conn:
+                    conn.execute(users.insert().values(id=1, email="owner@example.test", hashed_password="unused"))
+                    conn.execute(resumes.insert().values(id="resume", user_id=1, raw_text="Python"))
+                    conn.execute(jobs.insert().values(id="job", title="Developer", company="Example"))
+                    for day, score in ((1, 10.0), (2, 20.0)):
+                        conn.execute(matches.insert().values(
+                            id=f"attempt-{day}", user_id=1, resume_id="resume", job_id="job", eligible=True,
+                            eligibility_status="eligible", eligibility_reasons=[], coverage_percent=100, requirements=[],
+                            matched_skills=[], missing_skills=[], must_have_skills=[], missing_must_haves=[], evidence_map={},
+                            ats_score=score, created_at=datetime(2026, 12, day),
+                        ))
+
+                _upgrade(database_url)
+                matches = Table("match_results", MetaData(), autoload_with=engine)
+                with engine.connect() as conn:
+                    rows = conn.execute(select(
+                        matches.c.id, matches.c.resume_version_key, matches.c.resume_check_score, matches.c.report_version,
+                    ).order_by(matches.c.id)).all()
+            finally:
+                engine.dispose()
+
+        self.assertEqual([("attempt-1", "legacy:attempt-1", 10.0, 0), ("attempt-2", "resume:resume", 20.0, 0)], rows)

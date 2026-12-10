@@ -1,5 +1,6 @@
 import re
 
+from services.matching_service import match_resume_to_job
 from services.resume_structure import KNOWN_SECTION_HEADERS
 from services.skill_extractor import SkillExtractor
 
@@ -14,19 +15,10 @@ _MOVE_FIRST = re.compile(
 
 def analyze_resume_for_job(resume_text, job_description):
     """Compare resume evidence with a job. Never rewrites the resume."""
-    extractor = SkillExtractor()
-    resume_skills, _ = extractor.extract_skills(resume_text)
-    job_skills, _ = extractor.extract_skills(job_description)
-
-    matched_skills = sorted(set(resume_skills) & set(job_skills))
-    missing_skills = sorted(set(job_skills) - set(resume_skills))
-
+    analysis = match_resume_to_job(resume_text, job_description)
     return {
-        "requirements": job_skills,
-        "matched_skills": matched_skills,
-        "missing_skills": missing_skills,
-        "evidence_map": _build_evidence_map(resume_text, matched_skills),
-        "project_suggestions": _build_project_suggestions(missing_skills),
+        **analysis,
+        "project_suggestions": build_project_suggestions(analysis["missing_skills"]),
     }
 
 
@@ -115,15 +107,7 @@ def _move_section_first(text, target):
     return "\n".join(preamble + section + [line for rest in sections for line in rest])
 
 
-def _build_evidence_map(resume_text, skills):
-    evidence_map = {}
-    lines = _clean_lines(resume_text)
-    for skill in skills:
-        evidence_map[skill] = [line for line in lines if skill.lower() in line.lower()][:3]
-    return evidence_map
-
-
-def _build_project_suggestions(missing_skills):
+def build_project_suggestions(missing_skills):
     return [
         {
             "kind": "future_project",

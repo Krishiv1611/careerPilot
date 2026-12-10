@@ -24,7 +24,7 @@ from utils.auth import get_current_user
 
 
 class CustomJobIngestionTests(TestCase):
-    def test_custom_job_text_matches_and_generates_ats_diagnostic(self):
+    def test_custom_job_text_matches_and_generates_resume_checks(self):
         resume = """John Doe
 john@example.com | 555-123-4567 | github.com/johndoe
 
@@ -38,8 +38,9 @@ EXPERIENCE
         jd = "Requirements: Python, FastAPI, Docker, Kubernetes. 0-2 years experience."
         result = match_resume_to_job(resume, jd, job_title="Backend Developer")
 
-        self.assertIn("ats_diagnostic", result)
-        self.assertGreaterEqual(result["ats_score"], 40)
+        checks = {item["id"]: item["passed"] for item in result["resume_checks"]}
+        self.assertTrue(checks["email"])
+        self.assertFalse(checks["required_skills"])
         self.assertIn("docker", result["missing_must_haves"])
         self.assertIn("kubernetes", result["missing_must_haves"])
         self.assertEqual("not_eligible", result["eligibility_status"])

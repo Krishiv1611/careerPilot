@@ -16,8 +16,9 @@ from models.schemas import (
 )
 from models.user_model import User
 from models.user_job_model import UserJob
-from services.application_autopsy_service import run_application_autopsy
+from services.application_autopsy_service import CLOSED_OUTCOMES, run_application_autopsy
 from services.application_service import build_new_application, change_status
+from services.fit_report_service import compute_fit_report, find_fit_report, fit_report_response
 from services.interview_stress_test_service import generate_resume_defense_matrix
 from services.user_job_service import find_user_job, set_user_job_state
 from utils.auth import get_current_user
@@ -193,19 +194,32 @@ def autopsy_application(
     current_user: User = Depends(get_current_user),
 ):
     application = _get_owned_application(db, application_id, current_user.id)
+    if application.status.lower() not in CLOSED_OUTCOMES:
+        raise HTTPException(status_code=404, detail="An outcome review is available after the application closes.")
     ctx = _resolve_application_context(db, application, current_user.id)
+    resume, version, job = ctx["resume"], ctx["version"], ctx["job"]
+    report = None
+    if job is not None and ctx["resume_text"]:
+        resume_ref = version.id if version is not None else f"resume:{resume.id}"
+        match = find_fit_report(db, user_id=current_user.id, job_id=job.id, resume_ref=resume_ref)
+        if match is None:
+            match = compute_fit_report(db, user=current_user, job=job, resume=resume, resume_version=version)
+            db.commit()
+        report = fit_report_response(match)
     result = run_application_autopsy(
         resume_text=ctx["resume_text"],
         job_description=ctx["job_description"],
         application_notes=application.notes or "",
         status=application.status or "rejected",
+        fit_report=report,
     )
-    return {**result, "context": ctx["sources"]}
+    return {**result, "context": ctx["sources"], "fit_report": report}
 
 
 def _resolve_application_context(db: Session, application: Application, user_id: int):
     resume_text = ""
     resume_source = None
+    resume = None
     version = None
     if application.resume_version_id:
         version = db.query(ResumeVersion).filter(
@@ -228,15 +242,16 @@ def _resolve_application_context(db: Session, application: Application, user_id:
                 resume_source = "application_resume"
 
     if not resume_text:
-        latest_resume = db.query(Resume).filter(
+        resume = db.query(Resume).filter(
             Resume.user_id == user_id,
         ).order_by(Resume.created_at.desc()).first()
-        if latest_resume and latest_resume.raw_text:
-            resume_text = latest_resume.raw_text.strip()
+        if resume and resume.raw_text:
+            resume_text = resume.raw_text.strip()
             if resume_text:
                 resume_source = "latest_resume"
 
     company = ""
+    job = None
     job_description = (version.job_description or "").strip() if version else ""
     job_description_source = "application_version" if job_description else None
     if application.job_id:
@@ -252,6 +267,9 @@ def _resolve_application_context(db: Session, application: Application, user_id:
         "resume_text": resume_text,
         "job_description": job_description,
         "company": company,
+        "job": job,
+        "resume": resume,
+        "version": version if resume_source == "application_version" else None,
         "sources": {"resume_source": resume_source, "job_description_source": job_description_source},
     }
 

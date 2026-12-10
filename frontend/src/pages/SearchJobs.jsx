@@ -11,7 +11,6 @@ import {
   MapPin,
   Plus,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -19,12 +18,13 @@ import { Link } from 'react-router-dom';
 import { ApplicationPackModal } from './Applications';
 import {
   addCustomJob,
-  analyzeJobMatch,
+  computeFitReport,
   createApplication,
   discoverJobs,
   dismissJob,
   getAllJobs,
   getCandidateProfile,
+  getFitReport,
   getSavedJobs,
   saveJob,
   unsaveJob,
@@ -32,6 +32,7 @@ import {
 import { apiErrorMessage } from '../app/api-errors';
 import { applyJobState, applySavedJobState, filterJobsByChecklist } from '../app/job-workspace';
 import { StudioButton, StudioCard, StudioMotionDrawer } from '../components/studio/StudioPrimitives';
+import FitReport from '../components/studio/FitReport';
 import { cn } from '../lib/utils';
 
 const MotionDiv = motion.div;
@@ -91,68 +92,6 @@ function PostingChecklist({ health }) {
     </section>
   );
 }
-
-const MatchSummary = ({ match, jobId }) => (
-  <div className="mt-4 border-t border-border pt-4 text-foreground">
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <p className="text-2xl font-bold text-primary">{Math.round(match.coverage_percent)}%</p>
-        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-          Detected requirement coverage
-        </p>
-      </div>
-      <span
-        className={cn(
-          'rounded-full px-2.5 py-1 text-xs font-bold',
-          match.eligibility_status === 'eligible'
-            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-            : match.eligibility_status === 'not_eligible'
-            ? 'bg-rose-50 text-rose-700 border border-rose-200'
-            : 'bg-amber-50 text-amber-700 border border-amber-200'
-        )}
-      >
-        {{
-          eligible: 'No blockers detected',
-          not_eligible: 'Review possible gaps',
-          needs_review: 'Needs review',
-        }[match.eligibility_status] || 'Needs review'}
-      </span>
-    </div>
-    <ul className="mt-3 space-y-1 text-xs leading-5 text-foreground">
-      {match.eligibility_reasons.map((reason) => (
-        <li key={reason} className="flex items-start gap-2">
-          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-          <span>{reason}</span>
-        </li>
-      ))}
-    </ul>
-    <div className="mt-3 flex flex-wrap gap-2">
-      {match.matched_skills.map((skill) => (
-        <span
-          key={skill}
-          className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700"
-        >
-          Evidence: {skill}
-        </span>
-      ))}
-      {match.missing_skills.map((skill) => (
-        <span
-          key={skill}
-          className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-700"
-        >
-          Gap: {skill}
-        </span>
-      ))}
-    </div>
-    <Link
-      to={`/profile/tailor?job=${jobId}`}
-      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-md  hover:brightness-105 transition"
-    >
-      <Sparkles className="h-3.5 w-3.5" />
-      <span>Tailor resume for this job</span>
-    </Link>
-  </div>
-);
 
 const EmptySearchState = () => (
   <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center text-foreground">
@@ -436,9 +375,9 @@ const JobInspectorContent = ({
       <div className="rounded-2xl border border-border bg-muted p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-bold text-foreground">Explainable resume match</p>
+            <p className="text-sm font-bold text-foreground">Resume fit</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Uses your latest resume and shows the evidence behind the result.
+              Compare the posting with your latest resume.
             </p>
           </div>
           <button
@@ -448,10 +387,17 @@ const JobInspectorContent = ({
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow-md  hover:brightness-105 disabled:opacity-50 cursor-pointer"
           >
             {matching && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            <span>{matching ? 'Checking…' : 'Check my match'}</span>
+            <span>{matching ? 'Checking…' : 'Check my fit'}</span>
           </button>
         </div>
-        {match && <MatchSummary match={match} jobId={job.id} />}
+        {match ? (
+          <div className="mt-4 border-t border-border pt-4">
+            <FitReport report={match} />
+            <Link to={`/profile/tailor?job=${job.id}`} className="mt-4 inline-block text-sm font-semibold text-primary">
+              Tailor resume for this job
+            </Link>
+          </div>
+        ) : null}
       </div>
     </article>
   );
@@ -480,6 +426,26 @@ const SearchJobs = () => {
   const [customJobForm, setCustomJobForm] = useState(EMPTY_CUSTOM_JOB);
   const [customJobError, setCustomJobError] = useState('');
   const customJobComplete = ['title', 'company', 'description'].every((key) => customJobForm[key].trim());
+
+  const inspectedJobId = isInspectorOpen ? selectedJob?.id : null;
+  useEffect(() => {
+    if (!inspectedJobId) return;
+
+    const controller = new AbortController();
+    getFitReport({ job_id: inspectedJobId }, controller.signal).then(
+      (report) => {
+        if (!controller.signal.aborted) {
+          setMatchesByJob((current) => current[inspectedJobId] ? current : { ...current, [inspectedJobId]: report });
+        }
+      },
+      (error) => {
+        if (!controller.signal.aborted && error.response?.status !== 404) {
+          setMessage(apiErrorMessage(error, 'The saved Fit Report could not be loaded.'));
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [inspectedJobId]);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -617,7 +583,7 @@ const SearchJobs = () => {
     setMatchingJobId(job.id);
     setMessage('');
     try {
-      const result = await analyzeJobMatch(job.id);
+      const result = await computeFitReport({ job_id: job.id });
       setMatchesByJob((current) => ({ ...current, [job.id]: result }));
     } catch (matchError) {
       setMessage(apiErrorMessage(matchError, 'This match could not be analyzed.'));

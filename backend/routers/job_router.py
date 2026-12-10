@@ -8,13 +8,12 @@ from sqlalchemy.orm import Session
 from models.database import get_db
 from models.application_model import Application
 from models.job_model import Job
-from models.match_model import MatchResult
 from models.resume_model import Resume
 from models.user_job_model import UserJob
 from models.schemas import JobResponseModel
 from models.user_model import User
 from services.job_reality_service import audit_posting, get_posting_checks
-from services.matching_service import match_resume_to_job
+from services.fit_report_service import compute_fit_report
 from services.user_job_service import MANUAL_JOB_SOURCE, find_user_job, set_user_job_state, should_show_user_job
 from utils.auth import get_current_user
 
@@ -73,16 +72,7 @@ def add_custom_job(
         .first()
     )
     if resume and resume.raw_text:
-        analysis = match_resume_to_job(resume.raw_text, job.description, job_title=job.title)
-        match = MatchResult(
-            id=str(uuid4()),
-            user_id=current_user.id,
-            resume_id=resume.id,
-            job_id=job.id,
-            eligible=analysis["eligibility_status"] == "eligible",
-            **analysis,
-        )
-        db.add(match)
+        compute_fit_report(db, user=current_user, job=job, resume=resume)
 
     db.commit()
     return _job_response(job, user_job.state)

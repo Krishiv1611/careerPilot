@@ -48,6 +48,7 @@ class AccountLifecycleTests(TestCase):
         other_resume.stored_filename = f"{other_resume.id}.pdf"
         (self.resume_dir / other_resume.stored_filename).write_bytes(b"%PDF-ravi")
         self.h.db.add(MatchResult(id=str(uuid4()), user_id=self.user.id, resume_id=resume.id,
+                                  resume_version_key=f"resume:{resume.id}",
                                   job_id=self.ids["job"], eligible=True, eligibility_status="eligible",
                                   coverage_percent=50.0))
         self.h.db.add(UsageEvent(user_id=self.user.id, provider="gemini", feature="t", units=1,

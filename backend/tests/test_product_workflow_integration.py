@@ -191,7 +191,7 @@ class ProductWorkflowIntegrationTests(TestCase):
         self.db.add(hidden_job)
         self.db.commit()
 
-        match_response = self.client.post("/matches/analyze", json={
+        match_response = self.client.post("/matches/fit-report", json={
             "job_id": hidden_job.id,
             "resume_id": self.resume.id,
         })
@@ -258,7 +258,7 @@ class ProductWorkflowIntegrationTests(TestCase):
         self.assertEqual("discovered", job["user_state"])
 
         save_response = self.client.post(f"/jobs/{job['id']}/save")
-        match_response = self.client.post("/matches/analyze", json={
+        match_response = self.client.post("/matches/fit-report", json={
             "job_id": job["id"],
             "resume_id": self.resume.id,
         })

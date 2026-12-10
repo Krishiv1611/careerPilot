@@ -134,6 +134,9 @@ class ApplicationOwnershipTests(TestCase):
         self.assertEqual(200, response.status_code, response.text)
         application_id = response.json()["id"]
 
+        for status in ("Applied", "Rejected"):
+            updated = self.client.patch(f"/applications/{application_id}/status", json={"status": status})
+            self.assertEqual(200, updated.status_code, updated.text)
         review_response = self.client.post(f"/applications/{application_id}/autopsy")
         practice_response = self.client.post(f"/applications/{application_id}/stress-test")
 

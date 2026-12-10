@@ -32,7 +32,8 @@ import {
   promptResumeVersion,
   reviewResumeVersion,
   saveResumeDraft,
-  reviewResumeEvidence,
+  computeFitReport,
+  getFitReport,
 } from '../services/api';
 import { buildReviewPayload, reviewProgress } from '../app/resume-proposals';
 import { buildEvidenceApprovalPayload, initialEvidenceDraft } from '../app/github-evidence';
@@ -41,6 +42,7 @@ import {
   StudioBadge,
   StudioButton,
 } from '../components/studio/StudioPrimitives';
+import FitReport from '../components/studio/FitReport';
 import { cn } from '../lib/utils';
 import { apiErrorMessage } from '../app/api-errors';
 
@@ -80,60 +82,6 @@ const computeDiffLines = (originalText, editedText) => {
   }
   return diff;
 };
-
-const EvidenceReview = ({ data, loading, error, retry }) => (
-  <StudioCard variant="default" className="space-y-5 p-5">
-    <div>
-      <h2 className="text-base font-semibold text-foreground">Evidence review</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Review wording and measurements found in this draft.</p>
-    </div>
-    {error ? (
-      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-rose-700">
-        <p>{error}</p>
-        <StudioButton variant="secondary" size="sm" onClick={retry}>Retry review</StudioButton>
-      </div>
-    ) : loading ? (
-      <p role="status" className="text-sm text-muted-foreground">Reviewing this draft...</p>
-    ) : !data ? (
-      <p className="text-sm text-muted-foreground">Add resume text to review it.</p>
-    ) : (
-      <>
-        <section className="border-t border-border pt-4">
-          <h3 className="text-sm font-semibold text-foreground">Wording to strengthen</h3>
-          {data.wording_findings.length ? (
-            <ul className="mt-2 max-h-80 divide-y divide-[#1F2937] overflow-auto">
-              {data.wording_findings.map((finding, index) => (
-                <li key={index} className="py-3 text-sm">
-                  <p className="font-medium text-amber-700">{finding.term} <span className="ml-2 font-normal text-muted-foreground">Line {finding.line_number}</span></p>
-                  <blockquote className="mt-2 break-words border-l-2 border-border pl-3 text-foreground">{finding.excerpt}</blockquote>
-                  <p className="mt-2 text-muted-foreground">{finding.suggestion}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">The wording check found no generic phrases from its list.</p>
-          )}
-        </section>
-        <section className="border-t border-border pt-4">
-          <h3 className="text-sm font-semibold text-foreground">Measurements in your bullets</h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {data.measured_bullets.length} of {data.bullets_count} detected bullets contain a measurement. Check each against your project records.
-          </p>
-          {data.measured_bullets.length > 0 && (
-            <ul className="mt-2 max-h-64 divide-y divide-[#1F2937] overflow-auto">
-              {data.measured_bullets.map((bullet) => (
-                <li key={bullet.line_number} className="py-3 text-sm">
-                  <p className="font-medium text-emerald-700">{bullet.measures.join(', ')} <span className="ml-2 font-normal text-muted-foreground">Line {bullet.line_number}</span></p>
-                  <blockquote className="mt-2 break-words border-l-2 border-border pl-3 text-foreground">{bullet.excerpt}</blockquote>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </>
-    )}
-  </StudioCard>
-);
 
 const StudioCodeEditor = ({
   value,
@@ -324,149 +272,6 @@ const LiveDiffPreviewDeck = ({
             </div>
           ))}
         </div>
-      </div>
-    </StudioCard>
-  );
-};
-
-const RequirementsPanel = ({ review, isScoringLive }) => {
-  const ats = review?.ats_diagnostic;
-  const alignment = review?.job_alignment;
-
-  if (!ats) {
-    return (
-      <StudioCard variant="default" className="p-5">
-        <h2 className="text-base font-semibold text-foreground">Resume checks</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{isScoringLive ? 'Checking your draft...' : 'Complete an evidence review to see your resume checks.'}</p>
-      </StudioCard>
-    );
-  }
-
-  const gradeColors = {
-    A: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    B: 'bg-accent text-primary border-blue-200',
-    C: 'bg-amber-50 text-amber-700 border-amber-200',
-    'Needs Work': 'bg-rose-50 text-rose-700 border-rose-200',
-  };
-
-  return (
-    <StudioCard variant="default" className="p-5">
-      <div className="flex items-center justify-between border-b border-border pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-foreground">Resume checks</h2>
-            {isScoringLive && (
-              <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 " title="Live scoring..." />
-            )}
-          </div>
-          <p className="text-[11px] text-muted-foreground">CareerPilot rubric for resume text and job keywords</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xl font-bold text-foreground">
-            {ats.overall_score}
-            <span className="text-xs text-muted-foreground font-normal">/100</span>
-          </span>
-          <span className={cn('rounded-md border px-2 py-0.5 text-xs font-bold', gradeColors[ats.grade] || 'bg-muted text-foreground border-border')}>
-            {ats.grade}
-          </span>
-        </div>
-      </div>
-
-      <div className="mt-4 space-y-3">
-        <div>
-          <div className="flex justify-between text-xs font-medium text-foreground">
-            <span>Text structure & contact</span>
-            <span className="font-bold text-emerald-700">{ats.breakdown?.parseability ?? 0}/25</span>
-          </div>
-          <div className="mt-1 h-1.5 w-full rounded-full bg-accent">
-            <div
-              className="h-1.5 rounded-full bg-emerald-400 "
-              style={{ width: `${Math.min(100, ((ats.breakdown?.parseability ?? 0) / 25) * 100)}%` }}
-            />
-          </div>
-        </div>
-
-        <div>
-          <div className="flex justify-between text-xs font-medium text-foreground">
-            <span>Keyword Match</span>
-            <span className="font-bold text-primary">{ats.breakdown?.keyword_match ?? 0}/35</span>
-          </div>
-          <div className="mt-1 h-1.5 w-full rounded-full bg-accent">
-            <div
-              className="h-1.5 rounded-full bg-primary "
-              style={{ width: `${Math.min(100, ((ats.breakdown?.keyword_match ?? 0) / 35) * 100)}%` }}
-            />
-          </div>
-        </div>
-
-        <div>
-          <div className="flex justify-between text-xs font-medium text-foreground">
-            <span>Action verbs & measurements</span>
-            <span className="font-bold text-blue-700">{ats.breakdown?.action_metrics ?? 0}/25</span>
-          </div>
-          <div className="mt-1 h-1.5 w-full rounded-full bg-accent">
-            <div
-              className="h-1.5 rounded-full bg-blue-400 "
-              style={{ width: `${Math.min(100, ((ats.breakdown?.action_metrics ?? 0) / 25) * 100)}%` }}
-            />
-          </div>
-        </div>
-
-        <div>
-          <div className="flex justify-between text-xs font-medium text-foreground">
-            <span>Structural Completeness</span>
-            <span className="font-bold text-teal-700">{ats.breakdown?.structure_hygiene ?? 0}/15</span>
-          </div>
-          <div className="mt-1 h-1.5 w-full rounded-full bg-accent">
-            <div
-              className="h-1.5 rounded-full bg-teal-400 "
-              style={{ width: `${Math.min(100, ((ats.breakdown?.structure_hygiene ?? 0) / 15) * 100)}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {ats.feedback && ats.feedback.length > 0 && (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-500/[0.06] p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700">Suggested checks</p>
-          <ul className="mt-2 space-y-1.5 text-xs text-foreground">
-            {ats.feedback.map((item, idx) => (
-              <li key={idx} className="flex items-start gap-1.5">
-                <span className="text-amber-700 mt-0.5">•</span>
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="mt-5 border-t border-border pt-4">
-        <h3 className="text-sm font-semibold text-foreground">Job keywords</h3>
-        {alignment.has_target ? (
-          <div className="mt-3 space-y-4">
-            {alignment.matched_skills.length > 0 && (
-              <ul className="space-y-2">
-                {alignment.matched_skills.map(({ skill, excerpts }) => (
-                  <li key={skill} className="rounded-lg border border-border p-3 text-sm">
-                    <p className="font-semibold text-emerald-700">{skill}</p>
-                    {excerpts.length > 0 && <blockquote className="mt-1 break-words text-muted-foreground">{excerpts[0]}</blockquote>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {alignment.required_gaps.length > 0 && (
-              <p className="text-sm text-amber-700">Required keywords to review: {alignment.required_gaps.join(', ')}</p>
-            )}
-            {alignment.other_gaps.length > 0 && (
-              <p className="text-sm text-muted-foreground">Other job keywords to review: {alignment.other_gaps.join(', ')}</p>
-            )}
-            {!alignment.matched_skills.length && !alignment.required_gaps.length && !alignment.other_gaps.length && (
-              <p className="text-sm text-muted-foreground">Review the job description directly. Its text yielded no recognized skill keywords.</p>
-            )}
-          </div>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">Select a job or paste its description to compare keywords.</p>
-        )}
       </div>
     </StudioCard>
   );
@@ -836,10 +641,13 @@ const ResumeStudio = () => {
   const [reviewAttempt, setReviewAttempt] = useState(0);
 
   const hasDraftEdits = !!activeVersion && activeVersion.content !== editorContent;
-  const effectiveJobDesc = activeVersion?.job_description || '';
-  const reviewKey = JSON.stringify([editorContent, effectiveJobDesc, reviewAttempt]);
+  const activeVersionId = activeVersion?.id;
+  const activeJobId = activeVersion?.job_id;
+  const reportFromAnalysis = activeVersion?.fit_report;
+  const reviewKey = `${activeVersionId}:${reviewAttempt}`;
   const currentReview = reviewState?.key === reviewKey ? reviewState : null;
-  const isScoringLive = Boolean(editorContent.trim()) && !currentReview;
+  const fitReport = reportFromAnalysis || currentReview?.data;
+  const isScoringLive = Boolean(activeVersionId && !fitReport && !currentReview?.error);
 
   const shouldReduceMotion = useReducedMotion();
 
@@ -897,31 +705,29 @@ const ResumeStudio = () => {
   }, [activeVersion?.id, activeVersion?.content]);
 
   useEffect(() => {
-    if (!editorContent.trim()) return;
+    if (!activeVersionId || reportFromAnalysis) return;
 
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
+    const reference = { resume_version_id: activeVersionId, job_id: activeJobId || undefined };
+    async function loadReport() {
       try {
-        const data = await reviewResumeEvidence({
-          resume_text: editorContent,
-          job_description: effectiveJobDesc,
-        }, controller.signal);
+        let data;
+        try {
+          data = await getFitReport(reference, controller.signal);
+        } catch (error) {
+          if (!activeJobId || error.response?.status !== 404) throw error;
+          data = await computeFitReport(reference, controller.signal);
+        }
         if (!controller.signal.aborted) setReviewState({ key: reviewKey, data });
-      } catch {
+      } catch (error) {
         if (!controller.signal.aborted) {
-          const error = editorContent.length > 50_000 || effectiveJobDesc.length > 50_000
-            ? 'Keep the resume and job description within 50,000 characters each.'
-            : 'CareerPilot could not review this draft.';
-          setReviewState({ key: reviewKey, error });
+          setReviewState({ key: reviewKey, error: apiErrorMessage(error, 'The Fit Report could not be loaded.') });
         }
       }
-    }, 400);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [editorContent, effectiveJobDesc, reviewKey]);
+    }
+    loadReport();
+    return () => controller.abort();
+  }, [activeVersionId, activeJobId, reportFromAnalysis, reviewKey]);
 
   const runAnalysis = async () => {
     if (!resumeId || (!jobId && !jobDescription.trim())) return;
@@ -1099,7 +905,7 @@ const ResumeStudio = () => {
   const deckViews = [
     { id: 'split', label: 'Workspace', icon: Split },
     { id: 'candidate', label: 'Editor', icon: FileText },
-    { id: 'evidence', label: 'Evidence', icon: Eye },
+    { id: 'evidence', label: 'Fit Report', icon: Eye },
     { id: 'diff', label: 'Changes', icon: Code },
   ];
 
@@ -1309,12 +1115,19 @@ const ResumeStudio = () => {
               />
             )}
             {(deckView === 'split' || deckView === 'evidence') && (
-              <EvidenceReview
-                data={currentReview?.data}
-                loading={isScoringLive}
-                error={currentReview?.error}
-                retry={() => setReviewAttempt((attempt) => attempt + 1)}
-              />
+              <StudioCard variant="default" className="p-5">
+                {hasDraftEdits ? <p className="mb-3 text-sm text-muted-foreground">Save your draft to update the Fit Report.</p> : null}
+                {isScoringLive ? <p role="status" className="text-sm text-muted-foreground">Loading Fit Report…</p> : null}
+                {currentReview?.error ? (
+                  <div role="alert" className="text-sm">
+                    <p>{currentReview.error}</p>
+                    <button type="button" className="mt-2 font-semibold text-primary" onClick={() => setReviewAttempt((attempt) => attempt + 1)}>
+                      Try again
+                    </button>
+                  </div>
+                ) : null}
+                {fitReport ? <FitReport report={fitReport} /> : null}
+              </StudioCard>
             )}
             {deckView === 'diff' && (
               <LiveDiffPreviewDeck
@@ -1326,7 +1139,6 @@ const ResumeStudio = () => {
           </div>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <RequirementsPanel review={currentReview?.data} isScoringLive={isScoringLive} />
             <SuggestionsPanel
               version={activeVersion}
               githubStatus={githubStatus}

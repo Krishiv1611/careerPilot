@@ -160,14 +160,6 @@ export const downloadResumeVersion = async (versionId) => {
     return response.data;
 };
 
-export const reviewResumeEvidence = async ({ resume_text, job_description }, signal) => {
-    const response = await api.post('/resume-studio/evidence-review', {
-        resume_text,
-        job_description,
-    }, { signal });
-    return response.data;
-};
-
 export const getApplicationPack = async (payload) => {
     const response = await api.post('/resume-studio/application-pack', payload);
     return response.data;
@@ -216,11 +208,13 @@ export const completeGrowthPriority = async (priorityId, completion) => {
     return response.data;
 };
 
-export const analyzeJobMatch = async (jobId, resumeId = null) => {
-    const response = await api.post('/matches/analyze', {
-        job_id: jobId,
-        resume_id: resumeId,
-    });
+export const getFitReport = async (reference, signal) => {
+    const response = await api.get('/matches/fit-report', { params: reference, signal });
+    return response.data;
+};
+
+export const computeFitReport = async (reference, signal) => {
+    const response = await api.post('/matches/fit-report', reference, { signal });
     return response.data;
 };
 

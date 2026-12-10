@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, ClipboardList, Loader2, MessageSquareText } from 'lucide-react';
 
 import { apiErrorMessage } from '../../app/api-errors';
-import { getApplicationAutopsy, getResumeDefenseStressTest } from '../../services/api';
+import { computeFitReport, getApplicationAutopsy, getFitReport, getResumeDefenseStressTest } from '../../services/api';
+import FitReport from './FitReport';
 import { StudioMotionDrawer } from './StudioPrimitives';
 
 const resumeSourceLabels = {
@@ -72,8 +73,27 @@ function Sources({ context }) {
 }
 
 export function ApplicationGapReview({ job, application, onClose }) {
+  const { id: applicationId, job_id: jobId, resume_id: resumeId, resume_version_id: versionId, status } = application;
+  const loadReport = useCallback(async () => {
+    const reference = versionId ? { job_id: jobId, resume_version_id: versionId } : { job_id: jobId, resume_id: resumeId };
+    try {
+      return await getFitReport(reference);
+    } catch (error) {
+      if (error.response?.status !== 404) throw error;
+      return computeFitReport(reference);
+    }
+  }, [jobId, resumeId, versionId]);
+
+  if (!['Rejected', 'Ghosted', 'Withdrawn'].includes(status)) {
+    return (
+      <ApplicationReviewDrawer job={job} applicationId={applicationId} onClose={onClose} title="Resume fit" load={loadReport}>
+        {(report) => <FitReport report={report} />}
+      </ApplicationReviewDrawer>
+    );
+  }
+
   return (
-    <ApplicationReviewDrawer job={job} applicationId={application.id} onClose={onClose} title="Application review" load={getApplicationAutopsy}>
+    <ApplicationReviewDrawer job={job} applicationId={applicationId} onClose={onClose} title="Application review" load={getApplicationAutopsy}>
       {(review) => (
         <div className="space-y-6">
           <Sources context={review.context} />
@@ -91,9 +111,10 @@ export function ApplicationGapReview({ job, application, onClose }) {
               )}
             </section>
           )}
+          {review.fit_report ? <FitReport report={review.fit_report} /> : null}
           <section>
-            <h4 className="flex items-center gap-2 font-semibold"><ClipboardList className="size-4 text-primary" /> Resume and job description</h4>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{review.summary}</p>
+            <h4 className="flex items-center gap-2 font-semibold"><ClipboardList className="size-4 text-primary" /> Evidence to build</h4>
+            {review.fit_report ? null : <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{review.summary}</p>}
             {review.gaps.length > 0 && (
               <ul className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card">
                 {review.gaps.map((gap) => (

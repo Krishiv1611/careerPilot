@@ -51,14 +51,14 @@ class SkillExtractor:
             pattern = rf"(?<![a-z0-9]){re.escape(skill.lower().strip())}(?![a-z0-9])"
             if re.search(pattern, text_lower):
                 found.append(skill)
-        return found + sorted(self._contextual_skills(text))
+        return found + sorted(self.contextual_skills(text))
 
     def regex_extract(self, text):
         matches = re.findall(r"\b([a-zA-Z0-9\+\#\.\-]{2,20})\b", text)
         normalized = [self.normalize(match) for match in matches]
         return [skill for skill in normalized if skill in SKILL_VOCAB and skill not in AMBIGUOUS_SKILLS]
 
-    def _contextual_skills(self, text):
+    def contextual_skills(self, text):
         found = {
             skill for skill, pattern in EXPLICIT_TECH_CONTEXT.items()
             if re.search(pattern, text, re.IGNORECASE if skill in {"express", "spring"} else 0)

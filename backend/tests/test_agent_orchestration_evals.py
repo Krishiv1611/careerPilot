@@ -9,7 +9,6 @@ from services.application_autopsy_service import run_application_autopsy
 from services.cover_letter_service import generate_tailored_cover_letter
 from services.interview_stress_test_service import generate_resume_defense_matrix
 from services.job_reality_service import audit_posting
-from services.recruiter_xray_service import analyze_recruiter_xray
 
 
 class AgentOrchestrationEvalsTests(TestCase):
@@ -81,20 +80,6 @@ class AgentOrchestrationEvalsTests(TestCase):
                 for qa in pack["screening_answers"]:
                     self.assertTrue(len(qa["question"]) > 0)
                     self.assertTrue(len(qa["answer"]) > 0)
-
-    # -------------------------------------------------------------------------
-    # 2. Resume evidence review
-    # -------------------------------------------------------------------------
-    def test_resume_evidence_review_quotes_claims_without_inventing_assessments(self):
-        result = analyze_recruiter_xray(
-            "- I am a hardworking team player.\n- Added Python tests covering 15 endpoints.",
-            "Requirements: Python and Docker.",
-        )
-        self.assertEqual(2, len(result["wording_findings"]))
-        self.assertTrue(all(item["line_number"] == 1 for item in result["wording_findings"]))
-        self.assertEqual(["15 endpoints"], result["measured_bullets"][0]["measures"])
-        self.assertEqual(["docker"], result["job_alignment"]["required_gaps"])
-        self.assertNotIn("reviewer_personas", result)
 
     # -------------------------------------------------------------------------
     # 3. Practice questions link to the actual application inputs

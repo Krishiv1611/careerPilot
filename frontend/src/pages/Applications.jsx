@@ -759,7 +759,7 @@ const ApplicationDetail = ({
                 : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-50'
             )}
           >
-            Application review
+            {['Rejected', 'Ghosted', 'Withdrawn'].includes(application.status) ? 'Application review' : 'Fit Report'}
           </button>
 
           {application.resume_version_id && (

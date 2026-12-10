@@ -17,6 +17,7 @@ def run_application_autopsy(
     job_description: str,
     application_notes: str = "",
     status: str = "rejected",
+    fit_report: dict | None = None,
 ) -> dict:
     """Compare the available documents and surface gaps as reviewable evidence."""
     outcome = CLOSED_OUTCOMES.get(status.strip().lower())
@@ -30,13 +31,20 @@ def run_application_autopsy(
     if not resume_text.strip() or not job_description.strip():
         return review
 
-    match = match_resume_to_job(resume_text, job_description)
-    required = set(match["missing_must_haves"])
-    missing = sorted(match["missing_skills"], key=lambda skill: (skill not in required, skill))
+    if fit_report is not None:
+        required = {item["requirement"] for item in fit_report["must_haves"] if item["status"] == "missing"}
+        optional = {item["requirement"] for item in fit_report["preferred"] if item["status"] == "missing"}
+        missing = sorted(required) + sorted(optional)
+        detected_requirements = fit_report["must_haves"] or fit_report["preferred"]
+    else:
+        match = match_resume_to_job(resume_text, job_description)
+        required = set(match["missing_must_haves"])
+        missing = sorted(match["missing_skills"], key=lambda skill: (skill not in required, skill))
+        detected_requirements = match["requirements"]
     if not missing:
         review["summary"] = (
             "Every recognized skill in the job description also appears in the resume."
-            if match["requirements"]
+            if detected_requirements
             else "No skills from the CareerPilot catalog were identified in this job description."
         )
         return review
