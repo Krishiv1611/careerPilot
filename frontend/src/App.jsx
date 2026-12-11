@@ -13,7 +13,7 @@ import { applyTheme, getThemePreference, subscribeThemePreference } from './app/
 import { PageTransition } from './motion/PageTransition.jsx';
 import NotFound from './pages/NotFound.jsx';
 
-const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
+const Landing = lazy(() => import('./features/landing/LandingPage.jsx').then(({ LandingPage }) => ({ default: LandingPage })));
 const Login = lazy(() => import('./features/auth/LoginPage.jsx').then(({ LoginPage }) => ({ default: LoginPage })));
 const Signup = lazy(() => import('./features/auth/SignupPage.jsx').then(({ SignupPage }) => ({ default: SignupPage })));
 const ForgotPassword = lazy(() => import('./features/auth/ForgotPasswordPage.jsx').then(({ ForgotPasswordPage }) => ({ default: ForgotPasswordPage })));
@@ -52,10 +52,6 @@ function ProtectedLayout() {
   return <RequireAuth><AppShell /></RequireAuth>;
 }
 
-function LegacyPage({ children }) {
-  return <div data-theme="light" className="bg-canvas text-fg">{children}</div>;
-}
-
 function AppContent() {
   return (
     <ErrorBoundary>
@@ -68,7 +64,7 @@ function AppContent() {
       )}>
         <Routes>
           <Route element={<PublicLayout />}>
-            <Route path="/" element={<LegacyPage><LandingPage /></LegacyPage>} />
+            <Route path="/" element={<Landing />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
