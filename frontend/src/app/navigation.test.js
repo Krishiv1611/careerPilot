@@ -9,10 +9,11 @@ test('student navigation exposes only the approved product destinations', () => 
     primaryNavigation.map(({ label, path }) => ({ label, path })),
     [
       { label: 'Today', path: '/dashboard' },
-      { label: 'Find Jobs', path: '/jobs' },
-      { label: 'Resume & Profile', path: '/profile' },
+      { label: 'Jobs', path: '/jobs' },
       { label: 'Applications', path: '/applications' },
+      { label: 'Resume', path: '/profile' },
       { label: 'Growth', path: '/growth' },
+      { label: 'Settings', path: '/settings' },
     ],
   );
 });

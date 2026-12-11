@@ -83,21 +83,8 @@ export const AuthProvider = ({ children }) => {
         navigate('/login');
     };
 
-    if (loading) {
-        return (
-            <div role="status" aria-live="polite" style={{ padding: '2rem', textAlign: 'center' }}>
-                Loading…
-            </div>
-        );
-    }
-
     return (
         <AuthContext.Provider value={{ user, login, signup, logout, loading, bootError }}>
-            {bootError && !user && (
-                <div role="alert" style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>
-                    {bootError}
-                </div>
-            )}
             {children}
         </AuthContext.Provider>
     );

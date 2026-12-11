@@ -1,67 +1,102 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useLayoutEffect, useSyncExternalStore } from 'react';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 
-import RequireAuth from './components/auth/RequireAuth';
-import Layout from './components/layout/Layout';
-import { AuthProvider } from './context/AuthContext';
+import RequireAuth from './components/auth/RequireAuth.jsx';
+import { AppShell } from './components/shell/AppShell.jsx';
+import { ErrorBoundary } from './components/shell/ErrorBoundary.jsx';
+import { PublicHeader } from './components/shell/PublicHeader.jsx';
+import { SkipLink } from './components/shell/SkipLink.jsx';
+import { InlineNotice, Skeleton, Toaster } from './components/ui/index.js';
+import { AuthProvider } from './context/AuthContext.jsx';
+import { useAuth } from './context/auth-context.js';
+import { applyTheme, getThemePreference, subscribeThemePreference } from './app/theme.js';
+import { PageTransition } from './motion/PageTransition.jsx';
+import NotFound from './pages/NotFound.jsx';
 
-const LandingPage = lazy(() => import('./pages/LandingPage'));
-const Login = lazy(() => import('./pages/Login'));
-const Signup = lazy(() => import('./pages/Signup'));
-const Home = lazy(() => import('./pages/Home'));
-const SearchJobs = lazy(() => import('./pages/SearchJobs'));
-const UploadResume = lazy(() => import('./pages/UploadResume'));
-const ResumeStudio = lazy(() => import('./pages/ResumeStudio'));
-const Applications = lazy(() => import('./pages/Applications'));
-const Growth = lazy(() => import('./pages/Growth'));
-const Settings = lazy(() => import('./pages/Settings'));
+const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
+const Login = lazy(() => import('./pages/Login.jsx'));
+const Signup = lazy(() => import('./pages/Signup.jsx'));
+const Home = lazy(() => import('./pages/Home.jsx'));
+const SearchJobs = lazy(() => import('./pages/SearchJobs.jsx'));
+const UploadResume = lazy(() => import('./pages/UploadResume.jsx'));
+const ResumeStudio = lazy(() => import('./pages/ResumeStudio.jsx'));
+const Applications = lazy(() => import('./pages/Applications.jsx'));
+const Growth = lazy(() => import('./pages/Growth.jsx'));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
 
-const PageFallback = () => (
-  <div className="grid min-h-[45vh] place-items-center" role="status" aria-label="Loading page">
-    <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-primary" />
-  </div>
-);
+function ThemeSync() {
+  const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference, () => 'system');
+  useLayoutEffect(() => applyTheme(preference), [preference]);
+  return null;
+}
 
-const Protected = ({ children }) => <RequireAuth>{children}</RequireAuth>;
+function PublicLayout() {
+  const { pathname } = useLocation();
+  const { bootError } = useAuth();
+  return (
+    <div className="min-h-dvh bg-canvas text-fg">
+      <SkipLink />
+      <PublicHeader />
+      <main id="main" tabIndex={-1}>
+        {bootError && <InlineNotice className="mx-auto my-4 max-w-page" tone="danger">{bootError}</InlineNotice>}
+        <PageTransition key={pathname}><Outlet /></PageTransition>
+      </main>
+    </div>
+  );
+}
+
+function ProtectedLayout() {
+  return <RequireAuth><AppShell /></RequireAuth>;
+}
+
+function LegacyPage({ children }) {
+  return <div data-theme="light" className="bg-canvas text-fg">{children}</div>;
+}
 
 function AppContent() {
-  const location = useLocation();
-
   return (
-    <Layout>
-      <Suspense fallback={<PageFallback />}>
-        <Routes location={location}>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-
-          <Route path="/dashboard" element={<Protected><Home /></Protected>} />
-          <Route path="/jobs" element={<Protected><SearchJobs /></Protected>} />
-          <Route path="/profile" element={<Protected><UploadResume /></Protected>} />
-          <Route path="/profile/tailor" element={<Protected><ResumeStudio /></Protected>} />
-          <Route path="/applications" element={<Protected><Applications /></Protected>} />
-          <Route path="/growth" element={<Protected><Growth /></Protected>} />
-          <Route path="/settings" element={<Protected><Settings /></Protected>} />
-
+    <ErrorBoundary>
+      <Suspense fallback={(
+        <div aria-label="Loading page" role="status" className="mx-auto max-w-page space-y-4 p-6">
+          <Skeleton variant="text" className="w-40" />
+          <Skeleton />
+          <Skeleton />
+        </div>
+      )}>
+        <Routes>
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LegacyPage><LandingPage /></LegacyPage>} />
+            <Route path="/login" element={<LegacyPage><Login /></LegacyPage>} />
+            <Route path="/signup" element={<LegacyPage><Signup /></LegacyPage>} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+          <Route element={<ProtectedLayout />}>
+            <Route path="/dashboard" element={<LegacyPage><Home /></LegacyPage>} />
+            <Route path="/jobs" element={<LegacyPage><SearchJobs /></LegacyPage>} />
+            <Route path="/profile" element={<LegacyPage><UploadResume /></LegacyPage>} />
+            <Route path="/profile/tailor" element={<LegacyPage><ResumeStudio /></LegacyPage>} />
+            <Route path="/applications" element={<LegacyPage><Applications /></LegacyPage>} />
+            <Route path="/growth" element={<LegacyPage><Growth /></LegacyPage>} />
+            <Route path="/settings" element={<LegacyPage><Settings /></LegacyPage>} />
+          </Route>
           <Route path="/upload" element={<Navigate replace to="/profile" />} />
           <Route path="/add-job" element={<Navigate replace to="/jobs" />} />
           <Route path="/analyze-jd" element={<Navigate replace to="/profile" />} />
           <Route path="/careerpilot" element={<Navigate replace to="/jobs" />} />
-          <Route path="*" element={<Navigate replace to="/" />} />
         </Routes>
       </Suspense>
-    </Layout>
+      <Toaster />
+    </ErrorBoundary>
   );
 }
 
-function App() {
+export default function App() {
   return (
-    <Router>
+    <BrowserRouter>
+      <ThemeSync />
       <AuthProvider>
         <AppContent />
       </AuthProvider>
-    </Router>
+    </BrowserRouter>
   );
 }
-
-export default App;

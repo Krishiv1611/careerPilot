@@ -11,6 +11,8 @@
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --spacing: 0.25rem;
   --spacing-row: 3.25rem;
+  --container-page: 75rem;
+  --container-reading: 47.5rem;
 
   --text-display-xl: 4rem;
   --text-display-xl--line-height: 1.05;
@@ -109,6 +111,7 @@
   --shadow-lg: var(--sh-lg);
 }
 
+[data-theme="light"],
 :root {
   color-scheme: light;
   --duration-fast: 160ms;
