@@ -19,8 +19,8 @@ export function StudioPage() {
   const resumes = useResource(getAllResumes);
   const jobs = useResource(getAllJobs);
   const [chosenResume, setResume] = useState('');
-  const [chosenJob, setJob] = useState(query.get('job') ?? '');
-  const [description, setDescription] = useState('');
+  const [chosenJob, setJob] = useState(query.get('job'));
+  const [pastedDescription, setDescription] = useState('');
   const [selectedVersion, setSelectedVersion] = useState('');
   const [newVersions, setNewVersions] = useState([]);
   const [decisions, setDecisions] = useState({});
@@ -32,15 +32,17 @@ export function StudioPage() {
   const availableResumes = resumes.data ?? [];
   const resume = availableResumes.find(({ id }) => id === chosenResume) ?? availableResumes[0];
   const resumeId = resume?.id ?? '';
-  const jobId = jobs.data?.some(({ id }) => id === chosenJob) ? chosenJob : '';
   const loadVersions = useCallback(() => getResumeVersions(resumeId), [resumeId]);
   const versionResults = useResource(resumeId ? loadVersions : null);
 
   const recent = newVersions.filter(({ resume_id: source }) => source === resumeId);
   const versions = [...recent, ...(versionResults.data ?? []).filter(({ id }) => !recent.some((item) => item.id === id))];
   const version = versions.find(({ id }) => id === selectedVersion)
-    ?? (jobId ? versions.find(({ job_id: target }) => target === jobId) : description ? null : versions[0])
+    ?? (chosenJob ? versions.find(({ job_id: target }) => target === chosenJob) : chosenJob === null ? versions[0] : null)
     ?? null;
+  const targetJob = version ? version.job_id : chosenJob;
+  const jobId = jobs.data?.some(({ id }) => id === targetJob) ? targetJob : '';
+  const description = jobId ? '' : version?.job_description ?? pastedDescription;
   const reportId = version?.id;
   const reportJob = version?.job_id;
   const loadReport = useCallback(async () => {
@@ -116,7 +118,7 @@ export function StudioPage() {
       <TargetBar
         resumes={availableResumes} jobs={jobs.data ?? []} resumeId={resumeId} jobId={jobId} description={description}
         onResume={(id) => { setResume(id); resetSelection(); }}
-        onJob={(id) => { setJob(id); if (id) setDescription(''); resetSelection(); }}
+        onJob={(id) => { setJob(id); setDescription(''); resetSelection(); }}
         onDescription={(value) => { setDescription(value); setJob(''); resetSelection(); }}
         onAnalyze={analyze} onTailor={() => run('tailor', () => tailorResume({ resume_id: resumeId, job_id: jobId }))}
         busy={busy} aiUnavailable={aiUnavailable}

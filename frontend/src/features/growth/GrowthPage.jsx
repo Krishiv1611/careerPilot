@@ -17,9 +17,9 @@ export function GrowthPage() {
   const [query, setQuery] = useSearchParams();
   const plan = local ?? resource.data;
   const priorities = plan?.priorities ?? [];
-  const linkedSkill = query.get('skill')?.toLowerCase();
+  const linkedSkill = query.get('skill')?.trim().toLowerCase();
   const linked = linkedSkill && priorities.find((item) => (item.skill_key ?? item.skill.toLowerCase()) === linkedSkill && item.blueprint_available);
-  const active = choice ?? (linked && { priority: linked, expanded: true });
+  const active = choice ?? (linkedSkill && { skill: linkedSkill, priority: linked, expanded: true });
 
   async function refresh() {
     setRefreshing(true);
@@ -62,7 +62,7 @@ export function GrowthPage() {
         </>
       )}
       {active && (
-        <BlueprintSheet key={active.priority.id} {...active} onClose={close}
+        <BlueprintSheet key={active.skill ?? active.priority.id} {...active} onClose={close}
           onComplete={(result) => setLocal({ ...plan, priorities: priorities.map((priority) => priority.id === result.id ? result : priority) })} />
       )}
     </div>

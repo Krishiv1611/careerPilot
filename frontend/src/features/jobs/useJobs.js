@@ -66,7 +66,12 @@ export function useJobs() {
   }
 
   function retry() {
+    active.current?.abort();
+    searched.current = false;
     setLoading(true);
+    setSearching(false);
+    setLoadedSearch(false);
+    setUnavailable(false);
     setError('');
     setRevision((value) => value + 1);
   }

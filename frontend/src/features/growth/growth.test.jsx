@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MotionProvider } from '../../motion/index.js';
-import { getGrowthPlan } from '../../services/api.js';
+import { getGrowthPlan, getSkillBlueprint } from '../../services/api.js';
 import { GrowthPage } from './GrowthPage.jsx';
 
 vi.mock('../../services/api.js', () => ({
@@ -13,8 +13,8 @@ vi.mock('framer-motion', async (importOriginal) => ({ ...await importOriginal(),
 
 afterEach(cleanup);
 
-function mount() {
-  render(<MemoryRouter><MotionProvider><GrowthPage /></MotionProvider></MemoryRouter>);
+function mount(route = '/growth') {
+  render(<MemoryRouter initialEntries={[route]}><MotionProvider><GrowthPage /></MotionProvider></MemoryRouter>);
 }
 
 it('shows a factual priority without a blueprint action when none is available', async () => {
@@ -30,4 +30,14 @@ it('reports request failures without substituting an empty growth plan', async (
   mount();
   expect((await screen.findByRole('alert')).textContent).toMatch(/could not load/i);
   expect(screen.queryByText('No priorities yet')).toBeNull();
+});
+
+it('opens a linked blueprint without a matching growth priority', async () => {
+  getGrowthPlan.mockResolvedValue({ priorities: [], evidence_source_count: 0 });
+  getSkillBlueprint.mockResolvedValue({ title: 'Docker health checks', steps: ['Add a health check'] });
+  mount('/growth?skill=docker');
+  expect(await screen.findByRole('dialog', { name: 'Docker health checks' })).not.toBeNull();
+  expect(screen.getByText('Add a health check')).not.toBeNull();
+  expect(getSkillBlueprint).toHaveBeenCalledWith('docker');
+  expect(screen.queryByRole('button', { name: 'Record completion' })).toBeNull();
 });

@@ -4,10 +4,10 @@ import { Button, CodeBlock, Field, InlineNotice, Input, Section, Sheet, Skeleton
 import { useResource } from '../../lib/useResource.js';
 import { completeGrowthPriority, getSkillBlueprint, verifyGitHubRepo } from '../../services/api.js';
 
-export function BlueprintSheet({ priority, expanded, onClose, onComplete }) {
-  const key = priority.skill_key ?? priority.skill;
+export function BlueprintSheet({ skill, priority, expanded, onClose, onComplete }) {
+  const key = skill ?? priority.skill_key ?? priority.skill;
   const load = useCallback(() => getSkillBlueprint(key), [key]);
-  const blueprint = useResource(expanded && priority.blueprint_available ? load : null);
+  const blueprint = useResource(expanded && (!priority || priority.blueprint_available) ? load : null);
   const [url, setUrl] = useState('');
   const [elsewhere, setElsewhere] = useState(false);
   const [busy, setBusy] = useState('');
@@ -42,7 +42,7 @@ export function BlueprintSheet({ priority, expanded, onClose, onComplete }) {
   }
 
   return (
-    <Sheet open size="lg" title={blueprint.data?.title ?? priority.skill} description={priority.next_action} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Sheet open size="lg" title={blueprint.data?.title ?? priority?.skill ?? skill} description={priority?.next_action} onOpenChange={(open) => { if (!open) onClose(); }}>
       <div className="grid gap-8">
         {blueprint.loading && <Skeleton />}
         {blueprint.error && <InlineNotice tone="danger" action={<Button size="sm" variant="secondary" onClick={blueprint.reload}>Retry</Button>}>Could not load this blueprint.</InlineNotice>}
@@ -55,7 +55,7 @@ export function BlueprintSheet({ priority, expanded, onClose, onComplete }) {
             {blueprint.data.suggested_bullet && <p className="text-callout text-fg-secondary">{blueprint.data.suggested_bullet}</p>}
           </Section>
         )}
-        <Section title="Document your project" description={priority.completion_rule}>
+        {priority && <Section title="Document your project" description={priority.completion_rule}>
           <form className="grid gap-3" onSubmit={finish}>
             <Field label="Link to your work"><Input type="url" value={url} onChange={(event) => { setUrl(event.target.value); setFeedback(null); }} /></Field>
             <label className="flex items-start gap-2 text-callout">
@@ -73,7 +73,7 @@ export function BlueprintSheet({ priority, expanded, onClose, onComplete }) {
               <Button type="submit" loading={busy === 'save'} disabled={Boolean(busy) || (!url.trim() && !elsewhere)}>Record completion</Button>
             </div>
           </form>
-        </Section>
+        </Section>}
       </div>
     </Sheet>
   );

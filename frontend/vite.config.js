@@ -16,6 +16,8 @@ export default defineConfig({
       output: {
         onlyExplicitManualChunks: true,
         manualChunks(id) {
+          // Keep Motion's React imports independent of the application entry.
+          if (id.endsWith('commonjsHelpers.js') || /\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return 'react'
           if (/\/node_modules\/(?:framer-motion|motion-dom|motion-utils)\//.test(id)) return 'motion'
         },
       },

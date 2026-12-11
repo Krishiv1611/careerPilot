@@ -76,3 +76,15 @@ it('shows quoted evidence from a stored Fit Report', async () => {
   expect(screen.getByText('Docker')).not.toBeNull();
   expect(screen.getByRole('meter', { name: 'Must-haves met' }).getAttribute('aria-valuenow')).toBe('50');
 });
+
+it('shows workspace jobs after reloading following a failed search', async () => {
+  const user = userEvent.setup();
+  api.discoverJobs.mockRejectedValueOnce(new Error('offline'));
+  mount();
+  await user.type(screen.getByRole('textbox', { name: 'Role' }), 'intern');
+  await user.click(screen.getByRole('button', { name: 'Search' }));
+  const reload = await screen.findByRole('button', { name: 'Reload workspace' });
+  api.getAllJobs.mockResolvedValueOnce([job]);
+  await user.click(reload);
+  expect(await screen.findByRole('button', { name: 'Backend Intern' })).not.toBeNull();
+});
