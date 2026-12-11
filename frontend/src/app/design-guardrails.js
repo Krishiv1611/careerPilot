@@ -3,7 +3,7 @@ const destinations = new Set([
   '/dashboard', '/jobs', '/applications', '/profile', '/profile/tailor', '/growth', '/settings',
 ]);
 
-export const MIGRATED = ['src/components/ui/', 'src/components/shell/', 'src/motion/', 'src/features/'];
+export const MIGRATED = ['src/'];
 
 export const RULES = [
   { id: 'raw-palette', pattern: /\b(?:bg|text|border|ring|fill|stroke|from|via|to|divide)-(?:slate|gray|zinc|neutral|stone|emerald|amber|rose|red|green|blue|sky|cyan|indigo|violet|purple|teal|orange|yellow|pink|lime|fuchsia)-\d{2,3}\b/g, message: 'Use a semantic color token.' },

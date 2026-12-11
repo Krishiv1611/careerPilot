@@ -75,7 +75,7 @@ export function Board({ applications, statuses = primaryStages, transitions = {}
           <div className="pt-3">{column(active)}</div>
         </LayoutTabs>
       ) : (
-        <div className="grid snap-x snap-mandatory auto-cols-[17.5rem] grid-flow-col items-start gap-3 overflow-x-auto pb-4">
+        <div className="relative grid snap-x snap-mandatory auto-cols-[17.5rem] grid-flow-col items-start gap-3 overflow-x-auto pb-4">
           {stages.map((stage) => <div key={stage} className="min-w-0 snap-start">{column(stage)}</div>)}
         </div>
       )}

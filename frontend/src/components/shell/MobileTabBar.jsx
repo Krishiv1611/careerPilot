@@ -11,7 +11,7 @@ export function MobileTabBar() {
           to={path}
           key={id}
           className={({ isActive }) => cn(
-            'grid min-h-14 min-w-0 place-content-center justify-items-center gap-1 px-1 text-caption focus-visible:outline-offset-[-2px]',
+            'grid min-h-14 min-w-0 place-content-center justify-items-center gap-1 text-caption focus-visible:outline-offset-[-2px]',
             isActive ? 'text-ink' : 'text-fg-tertiary',
           )}
         >

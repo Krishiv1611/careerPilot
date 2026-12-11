@@ -101,7 +101,7 @@ export function ApplicationsPage() {
   }
 
   return (
-    <div className="grid min-w-0 gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       <PageHeader title="Applications" />
       {!loading && !loadError && applications.length > 0 && (
         <p className="text-footnote tabular-nums text-fg-secondary">{applications.length} {applications.length === 1 ? 'application' : 'applications'} · {interviewCount} interviewing · {offerCount} {offerCount === 1 ? 'offer' : 'offers'}</p>

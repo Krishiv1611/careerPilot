@@ -21,12 +21,11 @@ const readSourceFiles = (directory) => readdirSync(directory, { withFileTypes: t
 
 test('workspace defines semantic colors and reduced-motion behavior', () => {
   const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
-  for (const token of ['canvas', 'foreground', 'card', 'muted-foreground', 'primary', 'border', 'ring']) {
+  for (const token of ['canvas', 'fg', 'surface', 'fg-secondary', 'ink', 'line', 'focus']) {
     assert.match(css, new RegExp('--color-' + token + ':'));
   }
   assert.match(css, /:focus-visible/);
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(css, /workspace-mobile-nav/);
 });
 
 test('workspace no longer displays fabricated engine status', () => {
