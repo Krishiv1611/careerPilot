@@ -89,6 +89,16 @@ export const getToday = async () => {
     return response.data;
 };
 
+export const getWorkspaceUsage = async () => (await api.get('/auth/me/usage')).data;
+
+export const getWorkspaceArchive = async () => {
+    const response = await api.get('/auth/me/export', { responseType: 'blob' });
+    return { blob: response.data, disposition: response.headers['content-disposition'] };
+};
+
+export const deleteAccount = async (email) => api.delete('/auth/me', { data: { confirm_email: email } });
+export const sendVerificationEmail = async () => api.post('/auth/verify/send');
+
 export const createApplication = async (jobId, resumeId = null, resumeVersionId = null) => {
     const response = await api.post('/applications', {
         job_id: jobId,
