@@ -98,6 +98,9 @@ export const getWorkspaceArchive = async () => {
 
 export const deleteAccount = async (email) => api.delete('/auth/me', { data: { confirm_email: email } });
 export const sendVerificationEmail = async () => api.post('/auth/verify/send');
+export const requestPasswordReset = async (email) => api.post('/auth/password/forgot', { email });
+export const resetPassword = async (token, password) => api.post('/auth/password/reset', { token, new_password: password });
+export const verifyEmail = async (token) => api.post('/auth/verify', { token });
 
 export const createApplication = async (jobId, resumeId = null, resumeVersionId = null) => {
     const response = await api.post('/applications', {

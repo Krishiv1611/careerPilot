@@ -14,8 +14,11 @@ import { PageTransition } from './motion/PageTransition.jsx';
 import NotFound from './pages/NotFound.jsx';
 
 const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
-const Login = lazy(() => import('./pages/Login.jsx'));
-const Signup = lazy(() => import('./pages/Signup.jsx'));
+const Login = lazy(() => import('./features/auth/LoginPage.jsx').then(({ LoginPage }) => ({ default: LoginPage })));
+const Signup = lazy(() => import('./features/auth/SignupPage.jsx').then(({ SignupPage }) => ({ default: SignupPage })));
+const ForgotPassword = lazy(() => import('./features/auth/ForgotPasswordPage.jsx').then(({ ForgotPasswordPage }) => ({ default: ForgotPasswordPage })));
+const ResetPassword = lazy(() => import('./features/auth/ResetPasswordPage.jsx').then(({ ResetPasswordPage }) => ({ default: ResetPasswordPage })));
+const VerifyEmail = lazy(() => import('./features/auth/VerifyEmailPage.jsx').then(({ VerifyEmailPage }) => ({ default: VerifyEmailPage })));
 const Today = lazy(() => import('./features/today/TodayPage.jsx').then(({ TodayPage }) => ({ default: TodayPage })));
 const Jobs = lazy(() => import('./features/jobs/JobsPage.jsx').then(({ JobsPage }) => ({ default: JobsPage })));
 const Profile = lazy(() => import('./features/profile/ProfilePage.jsx').then(({ ProfilePage }) => ({ default: ProfilePage })));
@@ -66,8 +69,11 @@ function AppContent() {
         <Routes>
           <Route element={<PublicLayout />}>
             <Route path="/" element={<LegacyPage><LandingPage /></LegacyPage>} />
-            <Route path="/login" element={<LegacyPage><Login /></LegacyPage>} />
-            <Route path="/signup" element={<LegacyPage><Signup /></LegacyPage>} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route element={<ProtectedLayout />}>
