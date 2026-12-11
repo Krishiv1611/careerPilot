@@ -83,16 +83,18 @@ function ApplicationAction({ selection, onClose, remove }) {
 export function ApplicationsPage() {
   const { applications, statuses, transitions, loading, loadError, error, announcement, move, remove, replace, retry } = useApplications();
   const [view, setView] = useState('board');
-  const [detailId, setDetailId] = useState(null);
   const [selection, setSelection] = useState(null);
-  const [params] = useSearchParams();
-  const stage = params.get('status');
+  const [params, setParams] = useSearchParams();
+  const detailId = params.get('application');
+  const requestedStage = params.get('status');
+  const stage = statuses.includes(requestedStage) ? requestedStage : null;
+  const visibleApplications = stage ? applications.filter((application) => application.status === stage) : applications;
   const details = applications.find(({ id }) => id === detailId);
   const interviewCount = applications.filter(({ status }) => status === 'Interview').length;
   const offerCount = applications.filter(({ status }) => status === 'Offer').length;
 
   function action(type, application, target) {
-    if (type === 'details') setDetailId(application.id);
+    if (type === 'details') setParams((previous) => { previous.set('application', application.id); return previous; });
     else if (type === 'move') move(application, target);
     else if (type === 'download') download(application);
     else setSelection({ type, item: application });
@@ -107,13 +109,17 @@ export function ApplicationsPage() {
       {loading && <div role="status" aria-label="Loading applications"><Skeleton className="h-40" /></div>}
       {loadError && <InlineNotice tone="danger" action={<Button variant="secondary" onClick={retry}>Retry</Button>}>{loadError}</InlineNotice>}
       {error && <InlineNotice tone="danger">{error}</InlineNotice>}
+      {stage && <Button variant="ghost" className="justify-self-start" onClick={() => setParams((previous) => {
+        previous.delete('status');
+        return previous;
+      })}>Show all stages</Button>}
       {!loading && !loadError && (
         applications.length ? (
           <LayoutTabs aria-label="Application view" items={viewTabs} value={view} onValueChange={setView} variant="segmented">
             <div className="pt-4">
               {view === 'board'
-                ? <Board applications={applications} statuses={statuses} transitions={transitions} onAction={action} initialStage={stage} />
-                : <ApplicationsTable applications={applications} onOpen={(item) => action('details', item)} />}
+                ? <Board applications={applications} statuses={statuses} transitions={transitions} onAction={action} initialStage={stage} stageFilter={stage} />
+                : <ApplicationsTable applications={visibleApplications} onOpen={(item) => action('details', item)} />}
             </div>
           </LayoutTabs>
         ) : (
@@ -131,7 +137,7 @@ export function ApplicationsPage() {
           key={details.id}
           application={details}
           allowed={transitions[details.status] ?? []}
-          onClose={() => setDetailId(null)}
+          onClose={() => setParams((previous) => { previous.delete('application'); return previous; }, { replace: true })}
           onAction={action}
           onUpdate={replace}
         />

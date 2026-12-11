@@ -5,14 +5,14 @@ import { narrowScreen, useMediaQuery } from '../../lib/useMediaQuery.js';
 import { BoardColumn } from './BoardColumn.jsx';
 import { canDrop, groupApplicationsByStatus, primaryStages, visibleStages } from './pipeline.js';
 
-export function Board({ applications, statuses = primaryStages, transitions = {}, onAction, initialStage, displayOnly = false }) {
+export function Board({ applications, statuses = primaryStages, transitions = {}, onAction, initialStage, stageFilter, displayOnly = false }) {
   const scope = useId();
   const board = useRef(null);
   const focusAfterMove = useRef(null);
   const narrow = useMediaQuery(narrowScreen);
   const [selected, setSelected] = useState(initialStage);
   const [dragging, setDragging] = useState(null);
-  const stages = visibleStages(applications, statuses);
+  const stages = stageFilter ? [stageFilter] : visibleStages(applications, statuses);
   const grouped = groupApplicationsByStatus(applications, stages);
   const active = stages.includes(selected) ? selected : stages[0];
   const dragged = applications.find(({ id }) => id === dragging);

@@ -16,7 +16,7 @@ import NotFound from './pages/NotFound.jsx';
 const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
 const Login = lazy(() => import('./pages/Login.jsx'));
 const Signup = lazy(() => import('./pages/Signup.jsx'));
-const Home = lazy(() => import('./pages/Home.jsx'));
+const Today = lazy(() => import('./features/today/TodayPage.jsx').then(({ TodayPage }) => ({ default: TodayPage })));
 const Jobs = lazy(() => import('./features/jobs/JobsPage.jsx').then(({ JobsPage }) => ({ default: JobsPage })));
 const Profile = lazy(() => import('./features/profile/ProfilePage.jsx').then(({ ProfilePage }) => ({ default: ProfilePage })));
 const Studio = lazy(() => import('./features/studio/StudioPage.jsx').then(({ StudioPage }) => ({ default: StudioPage })));
@@ -71,7 +71,7 @@ function AppContent() {
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route element={<ProtectedLayout />}>
-            <Route path="/dashboard" element={<LegacyPage><Home /></LegacyPage>} />
+            <Route path="/dashboard" element={<Today />} />
             <Route path="/jobs" element={<Jobs />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/profile/tailor" element={<Studio />} />
