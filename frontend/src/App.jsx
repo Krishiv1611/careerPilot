@@ -20,7 +20,7 @@ const Home = lazy(() => import('./pages/Home.jsx'));
 const SearchJobs = lazy(() => import('./pages/SearchJobs.jsx'));
 const UploadResume = lazy(() => import('./pages/UploadResume.jsx'));
 const ResumeStudio = lazy(() => import('./pages/ResumeStudio.jsx'));
-const Applications = lazy(() => import('./pages/Applications.jsx'));
+const Applications = lazy(() => import('./features/applications/ApplicationsPage.jsx').then(({ ApplicationsPage }) => ({ default: ApplicationsPage })));
 const Growth = lazy(() => import('./pages/Growth.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 
@@ -75,7 +75,7 @@ function AppContent() {
             <Route path="/jobs" element={<LegacyPage><SearchJobs /></LegacyPage>} />
             <Route path="/profile" element={<LegacyPage><UploadResume /></LegacyPage>} />
             <Route path="/profile/tailor" element={<LegacyPage><ResumeStudio /></LegacyPage>} />
-            <Route path="/applications" element={<LegacyPage><Applications /></LegacyPage>} />
+            <Route path="/applications" element={<Applications />} />
             <Route path="/growth" element={<LegacyPage><Growth /></LegacyPage>} />
             <Route path="/settings" element={<LegacyPage><Settings /></LegacyPage>} />
           </Route>

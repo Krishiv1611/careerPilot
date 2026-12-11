@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { ApplicationPackModal } from './Applications';
+import { PackDialog } from '../features/applications/PackDialog.jsx';
 import {
   addCustomJob,
   computeFitReport,
@@ -946,7 +946,7 @@ const SearchJobs = () => {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <ApplicationPackModal
+            <PackDialog
               job={packTarget}
               onClose={() => setPackTarget(null)}
             />

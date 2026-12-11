@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { canDrop, groupApplicationsByStatus, isClosedApplication } from './application-pipeline.js';
+import { canDrop, groupApplicationsByStatus, isClosedApplication } from '../features/applications/pipeline.js';
 
 test('canDrop uses the transitions supplied by the server', () => {
   const transitions = { Saved: ['Preparing', 'Applied'], Offer: ['Accepted'], Interview: ['Interview'] };

@@ -17,7 +17,7 @@ function AnimatedNumber({ value, format, from, trigger, className }) {
   }, [count, inView, trigger, value]);
 
   return (
-    <span ref={ref} className={className}>
+    <span ref={trigger === 'inView' ? ref : undefined} className={className}>
       <span className="sr-only">{format(value)}</span>
       <MotionSpan className="tabular-nums" aria-hidden="true">{display}</MotionSpan>
     </span>
