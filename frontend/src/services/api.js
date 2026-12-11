@@ -20,7 +20,7 @@ api.interceptors.response.use(
         if (
             error?.response?.status === 401
             && typeof window !== 'undefined'
-            && shouldRedirectOn401(error.config?.url, window.location.pathname)
+            && shouldRedirectOn401(error.config?.url, window.location.pathname, error.config?.method)
         ) {
             window.location.assign(buildLoginRedirect(window.location.pathname, window.location.search));
         }

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import re
 from unittest import TestCase
+from unittest.mock import patch
 
 from support import ApiHarness
 
@@ -52,6 +53,14 @@ class AccountRecoveryTests(TestCase):
         self.assertEqual(202, self._forgot().status_code)
         self.assertEqual(1, len(email_service.outbox))
         self.assertIn("/reset-password?token=", email_service.outbox[0]["text"])
+
+    def test_forgot_response_is_independent_of_email_transport_failure(self):
+        with patch.object(email_service, "send", side_effect=email_service.EmailSendFailed("timeout")):
+            known = self._forgot()
+            unknown = self._forgot("nobody@example.com")
+
+        self.assertEqual(202, known.status_code)
+        self.assertEqual(known.json(), unknown.json())
 
     def test_only_hash_is_stored(self):
         self._forgot()

@@ -1,5 +1,5 @@
 const AUTH_PAGES = ['/login', '/signup', '/forgot-password', '/reset-password', '/verify-email'];
-const NO_REDIRECT_CALLS = ['/auth/me', '/auth/login', '/auth/signup', '/auth/logout', '/auth/password', '/auth/verify'];
+const NO_REDIRECT_CALLS = new Set(['/auth/login', '/auth/signup', '/auth/logout', '/auth/password/forgot', '/auth/password/reset', '/auth/verify']);
 const DEFAULT_AFTER_LOGIN = '/dashboard';
 
 const isAuthPage = (pathname) => AUTH_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
@@ -19,8 +19,9 @@ export function safeNextPath(search) {
   return next;
 }
 
-export function shouldRedirectOn401(requestUrl, pathname) {
+export function shouldRedirectOn401(requestUrl, pathname, method = 'get') {
   if (isAuthPage(pathname)) return false;
-  const url = String(requestUrl || '');
-  return !NO_REDIRECT_CALLS.some((call) => url === call || url.startsWith(`${call}/`) || url.startsWith(`${call}?`));
+  const [path] = String(requestUrl || '').split('?');
+  const isBootstrap = method.toLowerCase() === 'get' && path === '/auth/me';
+  return !isBootstrap && !NO_REDIRECT_CALLS.has(path);
 }

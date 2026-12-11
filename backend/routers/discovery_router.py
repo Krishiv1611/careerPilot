@@ -31,7 +31,7 @@ def search_jobs(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        usage.check_quota(db, user_id=current_user.id, provider=usage.SEARCH)
+        event_id = usage.reserve(db, user_id=current_user.id, provider=usage.SEARCH, feature="discovery")
     except usage.QuotaExceeded as error:
         retry_after = max(1, int((error.resets_at - datetime.now(timezone.utc)).total_seconds()))
         raise HTTPException(
@@ -39,8 +39,12 @@ def search_jobs(
             detail=f"Search limit reached ({error.limit} per hour). Try again later.",
             headers={"Retry-After": str(retry_after)},
         ) from error
-    usage.record(db, user_id=current_user.id, provider=usage.SEARCH, feature="discovery")
-    result = run_job_search(request.query, request.location, request.employment_type)
+    try:
+        result = run_job_search(request.query, request.location, request.employment_type)
+    except Exception:
+        usage.settle(db, event_id, status="error")
+        raise
+    usage.settle(db, event_id, status="ok")
     result["jobs"] = _save_jobs(db, result["jobs"], current_user.id)
     return result
 

@@ -1,8 +1,7 @@
 """Password hashing and revocable session tokens.
 
-A session is a signed JWT in an httpOnly cookie. It carries the user's
-`token_version` (`tv`); bumping that column (logout, password reset) revokes
-every outstanding session for the user.
+A session is a signed JWT in an HttpOnly cookie. Its subject identifies one
+account lifetime. Bumping `token_version` revokes every session for that account.
 """
 from datetime import datetime, timedelta, timezone
 
@@ -43,7 +42,7 @@ def session_lifetime() -> timedelta:
 def create_session_token(user, now: datetime | None = None) -> str:
     now = now or datetime.now(timezone.utc)
     payload = {
-        "sub": user.email,
+        "sub": user.session_subject,
         "tv": user.token_version or 0,
         "iat": int(now.timestamp()),
         "exp": int((now + session_lifetime()).timestamp()),
@@ -55,7 +54,7 @@ def decode_session_token(token: str | None) -> dict | None:
     if not token:
         return None
     try:
-        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"require_exp": True, "require_sub": True})
     except JWTError:
         return None
 
@@ -86,8 +85,8 @@ def user_from_session(db: Session, token: str | None):
     payload = decode_session_token(token)
     if not payload or not payload.get("sub"):
         return None, None
-    user = db.query(User).filter(User.email == payload["sub"]).first()
-    if user is None or payload.get("tv", 0) != (user.token_version or 0):
+    user = db.query(User).filter(User.session_subject == payload["sub"]).first()
+    if user is None or payload.get("tv") != user.token_version:
         return None, None
     return user, payload
 

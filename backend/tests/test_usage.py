@@ -85,6 +85,24 @@ class UsageTests(TestCase):
         summary = usage.usage_summary(self.h.db, self.user.id, settings=settings)
         self.assertEqual(1, summary["gemini"]["used"])
 
+    def test_in_flight_llm_call_reserves_last_slot_and_failed_call_releases_it(self):
+        settings = Settings(google_api_key="k", gemini_model="m", llm_daily_quota=1)
+        call = dict(system="s", parts={}, response_schema={}, feature="tailor", user_id=self.user.id,
+                    db=self.h.db, settings=settings)
+        body = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+        success = httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+
+        def in_flight(_):
+            with self.assertRaises(LLMUnavailable) as blocked:
+                generate_json(**call, transport=success)
+            self.assertEqual("quota", blocked.exception.reason)
+            return httpx.Response(503)
+
+        with self.assertRaises(LLMUnavailable) as failed:
+            generate_json(**call, transport=httpx.MockTransport(in_flight))
+        self.assertEqual("upstream_error", failed.exception.reason)
+        self.assertEqual({}, generate_json(**call, transport=success).data)
+
     def test_usage_endpoint_returns_own_counts_only(self):
         usage.record(self.h.db, user_id=self.other.id, provider="gemini", feature="t")
         self.h.login_as(self.user)

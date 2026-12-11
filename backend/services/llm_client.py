@@ -62,10 +62,6 @@ def _render_parts(parts: dict[str, str]) -> str:
     return "\n\n".join(f"<{name}>\n{_clean(text)}\n</{name}>" for name, text in parts.items())
 
 
-def _noop_recorder(**_event) -> None:
-    return None
-
-
 def generate_json(
     *,
     system: str,
@@ -85,18 +81,6 @@ def generate_json(
     settings = settings or get_settings()
     if not settings.google_api_key or not settings.gemini_model:
         raise LLMUnavailable("no_key", "GOOGLE_API_KEY or GEMINI_MODEL is not configured")
-    record = recorder or _noop_recorder
-    if db is not None and user_id is not None:
-        try:
-            usage.check_quota(db, user_id=user_id, provider=usage.GEMINI, settings=settings)
-        except usage.QuotaExceeded as error:
-            raise LLMUnavailable("quota", str(error)) from error
-        if recorder is None:
-            def record(**event):
-                usage.record(db, user_id=event["user_id"], provider=usage.GEMINI,
-                             feature=event["feature"], status=event["status"],
-                             input_tokens=event["input_tokens"], output_tokens=event["output_tokens"])
-
     model = settings.gemini_model
     payload = {
         "systemInstruction": {"parts": [{"text": f"{system.strip()}\n\n{DATA_NOTICE}"}]},
@@ -108,53 +92,69 @@ def generate_json(
         },
     }
 
-    def fail(reason: Reason, detail: str) -> LLMUnavailable:
-        logger.warning("LLM call failed feature=%s reason=%s detail=%s", feature, reason, detail[:200])
-        record(user_id=user_id, feature=feature, model=model, status="error",
-               input_tokens=0, output_tokens=0)
-        return LLMUnavailable(reason, detail)
+    event_id = None
+    if db is not None and user_id is not None:
+        try:
+            event_id = usage.reserve(db, user_id=user_id, provider=usage.GEMINI, feature=feature, settings=settings)
+        except usage.QuotaExceeded as error:
+            raise LLMUnavailable("quota", str(error)) from error
+
+    result = None
+    try:
+        result = _request_json(model, settings.google_api_key, payload, transport, timeout_s)
+        return result
+    except LLMUnavailable as error:
+        logger.warning("LLM call failed feature=%s reason=%s detail=%s", feature, error.reason, error.detail[:200])
+        raise
+    finally:
+        event = {
+            "status": "ok" if result else "error",
+            "input_tokens": result.input_tokens if result else 0,
+            "output_tokens": result.output_tokens if result else 0,
+        }
+        if db is not None and event_id is not None:
+            usage.settle(db, event_id, **event)
+        if recorder is not None:
+            recorder(user_id=user_id, feature=feature, model=model, **event)
+
+
+def _request_json(model: str, api_key: str, payload: dict, transport: httpx.BaseTransport | None,
+                  timeout_s: float) -> LLMResult:
 
     try:
         with httpx.Client(transport=transport, timeout=timeout_s) as client:
             response = client.post(
                 GEMINI_ENDPOINT.format(model=model),
-                headers={"x-goog-api-key": settings.google_api_key},
+                headers={"x-goog-api-key": api_key},
                 json=payload,
             )
     except httpx.HTTPError as error:
-        raise fail("upstream_error", type(error).__name__) from error
+        raise LLMUnavailable("upstream_error", type(error).__name__) from error
 
     if response.status_code != 200:
-        raise fail("upstream_error", f"HTTP {response.status_code}")
+        raise LLMUnavailable("upstream_error", f"HTTP {response.status_code}")
 
     try:
         body = response.json()
     except ValueError as error:
-        raise fail("invalid_output", "response body is not JSON") from error
-
-    if (body.get("promptFeedback") or {}).get("blockReason"):
-        raise fail("blocked", str(body["promptFeedback"]["blockReason"]))
-    candidates = body.get("candidates") or []
-    if not candidates:
-        raise fail("invalid_output", "no candidates")
-    if candidates[0].get("finishReason") in {"SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT"}:
-        raise fail("blocked", candidates[0]["finishReason"])
+        raise LLMUnavailable("invalid_output", "response body is not JSON") from error
 
     try:
+        block_reason = (body.get("promptFeedback") or {}).get("blockReason")
+        if block_reason:
+            raise LLMUnavailable("blocked", str(block_reason))
+        candidates = body.get("candidates") or []
+        if not candidates:
+            raise LLMUnavailable("invalid_output", "no candidates")
+        if candidates[0].get("finishReason") in {"SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT"}:
+            raise LLMUnavailable("blocked", candidates[0]["finishReason"])
         text = "".join(part.get("text", "") for part in candidates[0]["content"]["parts"])
         data = json.loads(text)
-    except (KeyError, TypeError, ValueError) as error:
-        raise fail("invalid_output", "model output is not valid JSON") from error
+        usage_meta = body.get("usageMetadata") or {}
+        input_tokens = int(usage_meta.get("promptTokenCount") or 0)
+        output_tokens = int(usage_meta.get("candidatesTokenCount") or 0)
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise LLMUnavailable("invalid_output", "model output is not valid JSON") from error
     if not isinstance(data, dict):
-        raise fail("invalid_output", "model output is not a JSON object")
-
-    usage_meta = body.get("usageMetadata") or {}
-    result = LLMResult(
-        data=data,
-        model=model,
-        input_tokens=int(usage_meta.get("promptTokenCount") or 0),
-        output_tokens=int(usage_meta.get("candidatesTokenCount") or 0),
-    )
-    record(user_id=user_id, feature=feature, model=model, status="ok",
-           input_tokens=result.input_tokens, output_tokens=result.output_tokens)
-    return result
+        raise LLMUnavailable("invalid_output", "model output is not a JSON object")
+    return LLMResult(data=data, model=model, input_tokens=input_tokens, output_tokens=output_tokens)

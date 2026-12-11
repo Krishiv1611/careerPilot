@@ -142,6 +142,10 @@ def delete_resume(
         ).all()
     ]
     if version_ids:
+        db.query(Application).filter(
+            Application.user_id == current_user.id,
+            Application.resume_version_id.in_(version_ids),
+        ).update({Application.resume_version_id: None}, synchronize_session=False)
         db.query(GitHubEvidence).filter(
             GitHubEvidence.user_id == current_user.id,
             GitHubEvidence.resume_version_id.in_(version_ids),

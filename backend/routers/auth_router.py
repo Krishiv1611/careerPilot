@@ -1,11 +1,12 @@
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import func
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
+from sqlalchemy import func, update
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime, timedelta, timezone
 import hashlib
+import logging
 import secrets
 
 from models.database import get_db
@@ -27,6 +28,7 @@ from services import account_service, email_service, usage
 from models.auth_token_model import AuthToken
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+logger = logging.getLogger(__name__)
 login_throttle = LoginThrottle(
     max_attempts=get_settings().auth_login_max_attempts,
     window_seconds=get_settings().auth_login_window_seconds,
@@ -158,34 +160,42 @@ def _issue_token(db: Session, user: User, purpose: str, ttl: timedelta) -> str:
     return token
 
 
-def _consume_token(db: Session, token: str, purpose: str) -> User:
-    row = db.query(AuthToken).filter(
+def _consume_token(db: Session, token: str, purpose: str) -> int:
+    now = datetime.now(timezone.utc)
+    user_id = db.scalar(update(AuthToken).where(
         AuthToken.token_hash == _hash_token(token),
         AuthToken.purpose == purpose,
-    ).first()
-    expires_at = row.expires_at if row else None
-    if expires_at is not None and expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if not row or row.used_at is not None or expires_at <= datetime.now(timezone.utc):
+        AuthToken.used_at.is_(None),
+        AuthToken.expires_at > now,
+    ).values(used_at=now).returning(AuthToken.user_id))
+    if user_id is None:
         raise HTTPException(status_code=400, detail="This link is invalid or has expired. Request a new one.")
-    row.used_at = datetime.now(timezone.utc)
-    return db.get(User, row.user_id)
+    return user_id
 
 
-@router.post("/password/forgot", status_code=202)
-def forgot_password(request: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    """Always 202 so the response never reveals whether an account exists."""
-    user = db.query(User).filter(func.lower(User.email) == request.email.strip().lower()).first()
-    if user:
+def _send_password_reset(bind, email: str) -> None:
+    with Session(bind=bind) as db:
+        user = db.query(User).filter(func.lower(User.email) == email).first()
+        if user is None:
+            return
+        recipient = user.email
         token = _issue_token(db, user, "reset", RESET_TTL)
-        link = f"{get_settings().frontend_url}/reset-password?token={token}"
+    link = f"{get_settings().frontend_url}/reset-password?token={token}"
+    try:
         email_service.send(
-            user.email,
+            recipient,
             "Reset your CareerPilot password",
             "Someone asked to reset the password for this CareerPilot account.\n\n"
             f"Reset it here (valid for 30 minutes): {link}\n\n"
             "If this wasn't you, ignore this email. Your password stays the same.",
         )
+    except (email_service.EmailSendFailed, email_service.EmailNotConfigured) as error:
+        logger.warning("Password reset email could not be delivered (%s)", type(error).__name__)
+
+
+@router.post("/password/forgot", status_code=202)
+def forgot_password(request: ForgotPasswordRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    background_tasks.add_task(_send_password_reset, db.get_bind(), request.email.strip().lower())
     return {"status": "accepted"}
 
 
@@ -195,9 +205,11 @@ def reset_password(request: ResetPasswordRequest, db: Session = Depends(get_db))
         password = validate_password(request.new_password)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    user = _consume_token(db, request.token, "reset")
-    user.hashed_password = get_password_hash(password)
-    user.token_version = (user.token_version or 0) + 1
+    user_id = _consume_token(db, request.token, "reset")
+    db.execute(update(User).where(User.id == user_id).values(
+        hashed_password=get_password_hash(password),
+        token_version=User.token_version + 1,
+    ))
     db.commit()
     return Response(status_code=204)
 
@@ -217,8 +229,10 @@ def send_verification(current_user: User = Depends(get_current_user), db: Sessio
 
 @router.post("/verify", status_code=204)
 def verify_email(request: VerifyEmailRequest, db: Session = Depends(get_db)):
-    user = _consume_token(db, request.token, "verify")
-    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)
+    user_id = _consume_token(db, request.token, "verify")
+    db.execute(update(User).where(User.id == user_id, User.email_verified_at.is_(None)).values(
+        email_verified_at=datetime.now(timezone.utc),
+    ))
     db.commit()
     return Response(status_code=204)
 

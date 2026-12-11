@@ -26,3 +26,9 @@ test('401s redirect except for bootstrap and credential calls or when already on
   assert.equal(shouldRedirectOn401('/jobs/all', '/login'), false);
   assert.equal(shouldRedirectOn401('/auth/password/reset', '/reset-password'), false);
 });
+
+test('expired sessions redirect for protected Settings actions', () => {
+  assert.equal(shouldRedirectOn401('/auth/me/usage', '/settings', 'get'), true);
+  assert.equal(shouldRedirectOn401('/auth/me/export', '/settings', 'get'), true);
+  assert.equal(shouldRedirectOn401('/auth/me', '/settings', 'delete'), true);
+});

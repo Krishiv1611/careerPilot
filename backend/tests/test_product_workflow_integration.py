@@ -19,6 +19,7 @@ from sqlalchemy.pool import StaticPool
 
 import models
 from main import app
+from models.application_model import Application
 from models.database import Base, get_db
 from models.github_evidence_model import GitHubEvidence
 from models.job_model import Job
@@ -62,6 +63,22 @@ class ProductWorkflowIntegrationTests(TestCase):
         self.db.close()
         Base.metadata.drop_all(self.engine)
         self.engine.dispose()
+
+    def test_resume_deletion_detaches_application_and_approved_version(self):
+        self.db.connection().exec_driver_sql("PRAGMA foreign_keys = ON")
+        version = self._add_version(missing_skills=[])
+        version.approval_status = "approved"
+        application = Application(id=str(uuid4()), user_id=self.student.id, resume_id=self.resume.id,
+                                  resume_version_id=version.id, status="Applied")
+        self.db.add(application)
+        self.db.commit()
+        response = self.client.delete(f"/resume/{self.resume.id}")
+
+        self.assertEqual(200, response.status_code, response.text)
+        detail = self.client.get(f"/applications/{application.id}").json()
+        self.assertIsNone(detail["resume_id"])
+        self.assertIsNone(detail["resume_version_id"])
+        self.assertEqual("Applied", detail["status"])
 
     def test_resume_analysis_creates_a_persisted_reviewable_version(self):
         response = self.client.post("/resume-studio/analyze", json={

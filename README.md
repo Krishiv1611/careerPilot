@@ -156,7 +156,7 @@ uv sync --locked
 $env:ENVIRONMENT = 'test'
 $env:DATABASE_URL = 'sqlite:///:memory:'
 $env:CAREERPILOT_ALLOW_SQLITE_FOR_TESTS = 'true'
-$env:SECRET_KEY = 'careerpilot-local-test-key-only'
+$env:SECRET_KEY = 'careerpilot-local-test-key-only-32-chars'
 uv run --no-sync python -m unittest discover -s backend/tests -p 'test_*.py'
 uv run --no-sync python -m unittest discover -s tests -p 'test_*.py'
 ```

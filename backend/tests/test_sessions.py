@@ -39,6 +39,7 @@ class SessionTests(TestCase):
         token = self._login().cookies[COOKIE]
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         self.assertEqual(0, payload["tv"])
+        self.assertEqual(self.user.session_subject, payload["sub"])
 
     def test_expired_token_returns_401(self):
         token = create_session_token(self.user, now=datetime.now(timezone.utc) - timedelta(days=8))
@@ -49,6 +50,16 @@ class SessionTests(TestCase):
         self.assertEqual(200, self._me_with(token).status_code)
         self.h.client.post("/auth/logout", cookies={COOKIE: token})
         self.assertEqual(401, self._me_with(token).status_code)
+
+    def test_deleted_account_session_stays_revoked_after_signup(self):
+        token = self._login().cookies[COOKIE]
+        response = self.h.client.request("DELETE", "/auth/me", json={"confirm_email": self.user.email})
+        self.assertEqual(204, response.status_code)
+        response = self.h.client.post("/auth/signup", json={"email": "asha@example.com", "password": PASSWORD})
+        self.assertEqual(200, response.status_code)
+
+        self.assertEqual(401, self._me_with(token).status_code)
+        self.assertEqual(200, self._login().status_code)
 
     def test_token_version_mismatch_returns_401(self):
         token = create_session_token(self.user)

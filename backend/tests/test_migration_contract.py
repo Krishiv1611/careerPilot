@@ -107,12 +107,16 @@ class MigrationContractTests(TestCase):
                         ))
 
                 _upgrade(database_url)
-                matches = Table("match_results", MetaData(), autoload_with=engine)
+                metadata = MetaData()
+                matches = Table("match_results", metadata, autoload_with=engine)
+                users = Table("users", metadata, autoload_with=engine)
                 with engine.connect() as conn:
                     rows = conn.execute(select(
                         matches.c.id, matches.c.resume_version_key, matches.c.resume_check_score, matches.c.report_version,
                     ).order_by(matches.c.id)).all()
+                    session_subject = conn.scalar(select(users.c.session_subject).where(users.c.id == 1))
             finally:
                 engine.dispose()
 
         self.assertEqual([("attempt-1", "legacy:attempt-1", 10.0, 0), ("attempt-2", "resume:resume", 20.0, 0)], rows)
+        self.assertEqual(32, len(session_subject))

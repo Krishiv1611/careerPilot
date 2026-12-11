@@ -12,7 +12,7 @@ jobs:
       ENVIRONMENT: test
       DATABASE_URL: 'sqlite:///:memory:'
       CAREERPILOT_ALLOW_SQLITE_FOR_TESTS: 'true'
-      SECRET_KEY: careerpilot-ci-test-key-only
+      SECRET_KEY: careerpilot-ci-test-key-only-32-chars
     steps:
       - uses: actions/checkout@v6
         with:
@@ -31,7 +31,7 @@ jobs:
       ENVIRONMENT: test
       DATABASE_URL: postgresql://careerpilot:ci@127.0.0.1:5432/careerpilot_ci
       CAREERPILOT_VERIFY_POSTGRES: '1'
-      SECRET_KEY: careerpilot-ci-test-key-only
+      SECRET_KEY: careerpilot-ci-test-key-only-32-chars
     services:
       postgres:
         image: postgres:16
