@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
@@ -55,7 +55,7 @@ import { ApplicationGapReview, ApplicationInterviewPractice } from '../component
 import { cn } from '../lib/utils';
 import { apiErrorMessage } from '../app/api-errors';
 
-const MotionDiv = motion.div;
+const MotionDiv = m.div;
 
 const resumeFileExtension = (blob) => blob.type.includes('wordprocessingml.document') ? 'docx' : 'pdf';
 

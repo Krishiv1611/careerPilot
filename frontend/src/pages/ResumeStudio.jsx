@@ -14,7 +14,7 @@ import {
   Split,
   FileText,
 } from 'lucide-react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
 
 import {
@@ -46,7 +46,7 @@ import FitReport from '../components/studio/FitReport';
 import { cn } from '../lib/utils';
 import { apiErrorMessage } from '../app/api-errors';
 
-const MotionDiv = motion.div;
+const MotionDiv = m.div;
 const computeDiffLines = (originalText, editedText) => {
   const origLines = (originalText || '').split('\n');
   const remLines = (editedText || '').split('\n');

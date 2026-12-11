@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, m } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
@@ -38,7 +38,7 @@ import {
 import { cn } from '../lib/utils';
 import { apiErrorMessage } from '../app/api-errors';
 
-const MotionDiv = motion.div;
+const MotionDiv = m.div;
 
 /* Format file size helper */
 const formatFileSize = (bytes) => {

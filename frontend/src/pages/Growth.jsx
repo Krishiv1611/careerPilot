@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
@@ -41,7 +41,7 @@ import {
 import { cn } from '../lib/utils';
 import { apiErrorMessage } from '../app/api-errors';
 
-const MotionDiv = motion.div;
+const MotionDiv = m.div;
 
 /* Syntax Highlighting for Blueprint Code Snippets */
 const SyntaxHighlightedCode = ({ code = '' }) => {

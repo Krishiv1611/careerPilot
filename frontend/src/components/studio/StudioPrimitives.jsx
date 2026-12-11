@@ -1,10 +1,10 @@
 import { useEffect, useCallback } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, Loader2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
-const MotionDiv = motion.div;
-const MotionButton = motion.button;
+const MotionDiv = m.div;
+const MotionButton = m.button;
 
 /**
  * StudioCard: Motion-wrapped obsidian card with subtle y-lift and hover border illumination.

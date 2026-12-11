@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -35,7 +35,7 @@ import { StudioButton, StudioCard, StudioMotionDrawer } from '../components/stud
 import FitReport from '../components/studio/FitReport';
 import { cn } from '../lib/utils';
 
-const MotionDiv = motion.div;
+const MotionDiv = m.div;
 
 const EMPTY_CUSTOM_JOB = { title: '', company: '', location: '', url: '', description: '' };
 
