@@ -12,3 +12,4 @@ from .growth_priority_model import GrowthPriority
 from .usage_model import UsageEvent
 from .auth_token_model import AuthToken
 from .platform_account_model import PlatformAccount
+from .background_job_model import BackgroundJob

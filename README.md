@@ -62,6 +62,8 @@ SECRET_KEY=replace-with-a-long-random-secret
 
 For a production HTTPS deployment, set `ENVIRONMENT=production` and `COOKIE_SECURE=true`. Apply the schema with `uv run alembic upgrade head` against the deployment database before serving traffic. The backend Docker image applies the migrations at startup.
 
+On Render, add a Background Worker service using the backend image and the same database and application environment settings. Start it with `python -m worker.run` after the database is migrated. Docker Compose waits for the backend health check before starting its worker.
+
 **Same-origin API (required for login to persist):** the frontend calls `/api` on its own domain.
 - Vercel: replace `REPLACE-WITH-RENDER-HOST` in `frontend/vercel.json` with your Render service host and do **not** set `VITE_BACKEND_URL` for the production build.
 - Docker: `frontend/nginx.conf` proxies `/api/` to the `backend` service.
@@ -181,6 +183,20 @@ npm run build
 ```
 
 From the repository root, build both images with `docker build backend` and `docker build frontend`. GitHub Actions runs the backend, PostgreSQL migration, frontend, and Docker jobs for pushes and pull requests. [CI workflow](.github/workflows/ci.yml)
+
+### Measured engineering results
+
+These are local verification results from the implementation branches.
+
+| Metric | Verified result | How to reproduce |
+| --- | --- | --- |
+| Backend test suite | 381 passed on SQLite, with 2 PostgreSQL-only checks run separately | Run the backend suite above, then run the migration and worker tests with `CAREERPILOT_VERIFY_POSTGRES=1` against a disposable PostgreSQL 16 database. |
+| Frontend test suite | 99 tests passed at `18e6b8b` | Run `npm test` in `frontend`. |
+| Browser coverage | 14 routes across 5 viewport, theme, and motion configurations, plus 2 interaction checks | See the [72 Edge captures](docs/superpowers/council/screens/2026-12-09/). |
+| Production CSS | 11.68 kB → 7.99 kB gzipped, a 31.6% decrease | Compare `npm run build` output at the Task 1 baseline `3ea65a8` and Plan 2 completion `18e6b8b`. |
+| Queue recovery | 5 attempts with 2, 4, 8, and 16 minute retry delays. A two-session PostgreSQL 16 test verified that one worker can claim the next job while the first holds a lock. | Run `python -m unittest discover -s backend/tests -p test_worker_queue.py` against the same isolated database. |
+
+Resume example: “Built a PostgreSQL background queue with locked-row skipping, idempotent scheduling, and bounded retries. Validated it alongside 381 backend tests and a two-session PostgreSQL concurrency check.”
 
 ## Current safety boundaries
 

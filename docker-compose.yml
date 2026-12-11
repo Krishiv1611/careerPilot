@@ -30,6 +30,25 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    image: krishiv16/careerpilot-backend:latest
+    command: ["python", "-m", "worker.run"]
+    volumes:
+      - ./backend/data:/app/data
+      - ./backend:/app
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-careerpilot}:${POSTGRES_PASSWORD:-change-me-locally}@db:5432/${POSTGRES_DB:-careerpilot}
+    env_file:
+      - .env
+    depends_on:
+      backend:
+        condition: service_healthy
 
   frontend:
     build:
