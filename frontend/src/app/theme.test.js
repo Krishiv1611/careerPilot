@@ -45,9 +45,9 @@ test('frontend copy contains no common mojibake characters', () => {
 
 
 test('marketing copy does not call unverified provider candidates verified', () => {
-  const marketingFiles = ['LandingPage.jsx', 'Login.jsx', 'UploadResume.jsx'];
+  const marketingFiles = ['pages/LandingPage.jsx', 'pages/Login.jsx', 'features/profile/ProfilePage.jsx'];
   const violations = marketingFiles.filter((name) => {
-    const content = readFileSync(join(sourceRoot, 'pages', name), 'utf8');
+    const content = readFileSync(join(sourceRoot, name), 'utf8');
     return /verified roles|verified page|verified resume skills/i.test(content);
   });
 
