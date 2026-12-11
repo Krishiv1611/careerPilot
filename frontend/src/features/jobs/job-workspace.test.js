@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 
-const module = await import('./job-workspace.js').catch(() => ({}));
+const module = await import('./job-workspace.js');
 const { applyJobState } = module;
 
 

@@ -8,7 +8,7 @@ const Indicator = m.span;
 
 export function LayoutTabs({
   items, value, onValueChange, variant = 'underline', layoutId, size = 'md', className,
-  children, 'aria-label': label, ...props
+  children, actions, 'aria-label': label, ...props
 }) {
   const id = useId();
   const reduced = useReducedMotion();
@@ -16,7 +16,8 @@ export function LayoutTabs({
 
   return (
     <Tabs.Root {...props} value={value} onValueChange={onValueChange} className={className}>
-      <Tabs.List aria-label={label} className={cn(
+      <div className={actions ? 'flex items-center justify-between gap-2' : undefined}>
+        <Tabs.List aria-label={label} className={cn(
         'flex max-w-full items-center overflow-x-auto',
         segmented ? 'w-fit gap-1 rounded-md bg-surface-sunken p-1' : 'gap-4 border-b border-line',
       )}>
@@ -45,7 +46,9 @@ export function LayoutTabs({
             {item.count !== undefined && <span className="text-caption tabular-nums text-fg-tertiary">{item.count}</span>}
           </Tabs.Trigger>
         ))}
-      </Tabs.List>
+        </Tabs.List>
+        {actions && <div className="shrink-0">{actions}</div>}
+      </div>
       {children !== undefined && <Tabs.Content key={value} value={value}>{children}</Tabs.Content>}
     </Tabs.Root>
   );

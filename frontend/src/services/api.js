@@ -69,8 +69,8 @@ export const dismissJob = async (jobId) => {
     return response.data;
 };
 
-export const discoverJobs = async (search) => {
-    const response = await api.post('/discovery/search', search);
+export const discoverJobs = async (search, signal) => {
+    const response = await api.post('/discovery/search', search, { signal });
     return response.data;
 };
 
