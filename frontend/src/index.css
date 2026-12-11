@@ -10,6 +10,7 @@
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --spacing: 0.25rem;
+  --spacing-row: 3.25rem;
 
   --text-display-xl: 4rem;
   --text-display-xl--line-height: 1.05;
