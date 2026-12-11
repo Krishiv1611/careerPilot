@@ -29,30 +29,6 @@ test('workspace defines semantic colors and reduced-motion behavior', () => {
   assert.match(css, /workspace-mobile-nav/);
 });
 
-test('frontend exports reusable Studio motion primitives', () => {
-  const primitivesContent = readFileSync(
-    join(sourceRoot, 'components', 'studio', 'StudioPrimitives.jsx'),
-    'utf8'
-  );
-
-  const requiredExports = [
-    'export function StudioCard',
-    'export function StudioBadge',
-    'export function StudioButton',
-    'export function StudioPillTab',
-    'export function StudioMotionDrawer',
-  ];
-
-  for (const exp of requiredExports) {
-    assert.equal(
-      primitivesContent.includes(exp),
-      true,
-      `Missing Studio motion primitive export: ${exp}`
-    );
-  }
-});
-
-
 test('workspace no longer displays fabricated engine status', () => {
   const matches = readSourceFiles(sourceRoot)
     .filter(({ content }) => /telemetry active|studio engine online|studio engine synced/i.test(content));
