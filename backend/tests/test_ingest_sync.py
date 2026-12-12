@@ -111,6 +111,13 @@ class IngestionTests(TestCase):
         self.sync([{**other, "description": "Build APIs."}], 12, company=alternate)
         self.assertEqual(self.db.scalars(select(Job)).one().description, "Build APIs for a Python platform.")
 
+    def test_ingestion_updates_facts_with_source_evidence(self):
+        self.sync([self.posting])
+        evidence = "This role pays ₹8 LPA."
+        self.sync([{**self.posting, "description": evidence}], 6)
+        salary = self.db.scalars(select(Job)).one().facts["salary"]
+        self.assertEqual((salary["min"], salary["evidence"]), (800000, evidence))
+
 
 class AdapterTests(TestCase):
     def test_all_supported_public_board_formats(self):

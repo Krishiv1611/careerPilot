@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from config import get_settings
 from ingest.adapters import adapters
 from ingest.adapters.normalize import stable_job_id
+from ingest.extract import extract_facts
 from ingest.fingerprint import fingerprint
 from models.company_model import Company
 from models.job_model import Job
@@ -110,6 +111,8 @@ def merge_posting(db: Session, posting: dict, *, company: str, source: str, now:
         record = JobSource(job_id=job.id, source=source, url=url)
         db.add(record)
     record.seen_at = now
+    compensation = posting.get("compensation")
+    compensation_changed = compensation != (record.provider_data or {}).get("compensation")
     if board:
         record.company_id = board.id
         record.provider_job_id = posting_id
@@ -118,6 +121,13 @@ def merge_posting(db: Session, posting: dict, *, company: str, source: str, now:
         record.provider_data = {key: posting[key] for key in (
             "posted_timestamp", "updated_timestamp", "compensation", "additional_locations",
         ) if posting.get(key) is not None}
+    if created or changed or job.facts is None or compensation_changed:
+        if compensation is None and job.company_id and not primary_source:
+            primary = db.scalar(select(JobSource).where(
+                JobSource.company_id == job.company_id, JobSource.provider_job_id == job.provider_job_id,
+            ))
+            compensation = (primary.provider_data or {}).get("compensation") if primary else None
+        job.facts = extract_facts(job.title, job.description or "", compensation)
     db.flush()
     return job, created, changed
 

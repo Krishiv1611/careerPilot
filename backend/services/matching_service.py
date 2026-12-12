@@ -55,17 +55,18 @@ def match_resume_to_job(resume_text, job_description, job_title=""):
 
 
 
-def _extract_must_have_skills(job_description, extractor):
-    texts = []
-
-    # 1. Multiline requirements sections
-    section_pattern = (
+def must_have_sections(job_description):
+    return re.findall(
         r"(?:(?:^|\n)\s*(?:requirements?|qualifications?|must[- ]haves?|"
         r"what you(?:'ll| will) need|minimum qualifications?|basic qualifications?)[:\s]*\n)"
-        r"([\s\S]*?)(?=(?:\n\s*(?:nice to have|preferred|bonus|plus|benefits|about (?:us|the company)|responsibilities)\b|\n\s*\n\s*\n|\Z))"
+        r"([\s\S]*?)(?=(?:\n\s*(?:nice to have|preferred|bonus|plus|benefits|about (?:us|the company)|responsibilities)\b|\n\s*\n\s*\n|\Z))",
+        job_description,
+        flags=re.IGNORECASE,
     )
-    for match in re.findall(section_pattern, job_description, flags=re.IGNORECASE):
-        texts.append("Skills:\n" + match)
+
+
+def _extract_must_have_skills(job_description, extractor):
+    texts = ["Skills:\n" + match for match in must_have_sections(job_description)]
 
     # 2. Inline requirements statements
     inline_matches = re.findall(
