@@ -5,11 +5,11 @@ import { primaryStages } from '../applications/pipeline.js';
 
 const stages = primaryStages.slice(0, -1);
 
-export function PipelineStats({ applications }) {
-  const counts = applications.reduce((result, { status }) => ({ ...result, [status]: (result[status] ?? 0) + 1 }), {});
+export function PipelineStats({ counts }) {
+  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
   return (
     <Section title="Pipeline">
-      {applications.length ? (
+      {total ? (
         <div className="grid grid-cols-2 divide-line rounded-lg border border-line bg-surface min-[34rem]:grid-cols-5 min-[34rem]:divide-x">
           {stages.map((stage) => (
             <Link key={stage} to={`/applications?status=${encodeURIComponent(stage)}`} className="min-w-0 px-3 py-4 hover:bg-surface-sunken focus-visible:outline-offset-[-2px]">

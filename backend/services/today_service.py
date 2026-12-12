@@ -4,147 +4,105 @@ from urllib.parse import urlencode
 from services.application_service import TERMINAL_APPLICATION_STATUSES
 
 
-def choose_today_action(
-    resume_count,
-    job_count,
-    draft_version_count,
-    applications,
-    now=None,
-):
+QUEUE_LIMIT = 3
+INTERVIEW_WINDOW = timedelta(days=3)
+DEADLINE_WINDOW = timedelta(days=1)
+CLOSING_RISK_DAYS = 30
+FRESH_MINIMUM = 3
+UPCOMING_WINDOW = timedelta(days=14)
+PRE_SUBMIT_STATUSES = {"Saved", "Preparing"}
+
+
+def build_queue(*, applications, saved_jobs, fresh_count, resume_count, job_count, draft_version_count, now=None):
+    """Rank at most three actions from recorded data, most urgent first."""
     now = _as_utc(now or datetime.now(timezone.utc))
-    active_applications = [
-        application for application in applications
-        if application.get("status") not in TERMINAL_APPLICATION_STATUSES
-    ]
+    active = [item for item in applications if item.get("status") not in TERMINAL_APPLICATION_STATUSES]
+    queue = []
 
-    due_follow_ups = [
-        application for application in active_applications
-        if application.get("follow_up_at")
-        and _as_utc(application["follow_up_at"]) <= now
-    ]
-    if due_follow_ups:
-        application = min(due_follow_ups, key=lambda item: _as_utc(item["follow_up_at"]))
-        next_action = application.get("next_action") or "Follow up on this application."
-        return _action(
-            "follow_up_due",
-            "Application follow-up due",
-            "Keep a real application moving",
-            next_action,
-            "Review application",
-            _application_path(application),
-            "high",
-        )
+    overdue = sorted((item for item in active if item.get("follow_up_at") and _as_utc(item["follow_up_at"]) <= now),
+                     key=lambda item: _as_utc(item["follow_up_at"]))
+    for item in overdue:
+        queue.append(_item("follow_up", f"Follow up: {_label(item)}",
+                           item.get("next_action") or "Your follow-up date has passed.",
+                           "Open application", _application_path(item)))
 
-    upcoming_deadlines = [
-        application for application in active_applications
-        if application.get("deadline")
-        and _as_utc(application["deadline"]) <= now + timedelta(days=1)
-    ]
-    if upcoming_deadlines:
-        application = min(upcoming_deadlines, key=lambda item: _as_utc(item["deadline"]))
-        next_action = application.get("next_action") or "Prepare for the next application deadline."
-        return _action(
-            "deadline_due",
-            "Deadline within 24 hours",
-            "Finish the time-sensitive application task",
-            next_action,
-            "Open application",
-            _application_path(application),
-            "high",
-        )
+    interviews = sorted((item for item in active if item.get("interview_at")
+                         and now <= _as_utc(item["interview_at"]) <= now + INTERVIEW_WINDOW),
+                        key=lambda item: _as_utc(item["interview_at"]))
+    for item in interviews:
+        when = _as_utc(item["interview_at"]).date().isoformat()
+        queue.append(_item("prepare_interview", f"Prepare for {_label(item)}", f"Interview scheduled for {when}.",
+                           "Open application", _application_path(item)))
 
-    if draft_version_count:
-        return _action(
-            "resume_review",
-            "Resume draft waiting",
-            "Review supported resume changes",
-            "Accept or reject every proposed line before downloading your tailored resume.",
-            "Review draft",
-            "/profile/tailor",
-            "normal",
-        )
+    deadlines = sorted((item for item in active if item.get("status") in PRE_SUBMIT_STATUSES and item.get("deadline")
+                        and now <= _as_utc(item["deadline"]) <= now + DEADLINE_WINDOW),
+                       key=lambda item: _as_utc(item["deadline"]))
+    for item in deadlines:
+        queue.append(_item("apply", f"Apply: {_label(item)}", "The application deadline is within 24 hours.",
+                           "Open application", _application_path(item)))
 
+    applied_jobs = {item.get("job_id") for item in applications if item.get("job_id")}
+    at_risk = sorted((job for job in saved_jobs if job["job_id"] not in applied_jobs
+                      and (job.get("days_open") or 0) >= CLOSING_RISK_DAYS),
+                     key=lambda job: -job["days_open"])
+    if at_risk:
+        job = at_risk[0]
+        queue.append(_item("apply", f"Apply: {job['title']} at {job['company']}",
+                           f"Open for {job['days_open']} days; long-open postings tend to close soon.",
+                           "Review job", f"/jobs?{urlencode({'view': 'saved', 'job': job['job_id']})}"))
+
+    if fresh_count >= FRESH_MINIMUM:
+        queue.append(_item("review_fresh", f"{fresh_count} new roles for your targets",
+                           "Fresh postings from employer boards that match your target roles.", "See fresh roles", "/jobs"))
+
+    queue.extend(_fallbacks(active, queue, resume_count, job_count, draft_version_count))
+    return queue[:QUEUE_LIMIT]
+
+
+def _fallbacks(active, queue, resume_count, job_count, draft_version_count):
     if resume_count == 0:
-        return _action(
-            "add_resume",
-            "Start with your evidence",
-            "Add your current resume",
-            "CareerPilot needs your real experience and skills before it can explain job fit.",
-            "Build my profile",
-            "/profile",
-            "normal",
-        )
-
-    if job_count == 0:
-        return _action(
-            "find_jobs",
-            "Your profile is ready",
-            "Find a relevant fresher role",
-            "Search by role, location, and experience level instead of browsing a generic web feed.",
-            "Find jobs",
-            "/jobs",
-            "normal",
-        )
-
-    if not applications:
-        return _action(
-            "review_job",
-            "Turn a match into action",
-            "Review a saved job",
-            "Check the requirements and evidence before deciding whether to create an application.",
-            "Review jobs",
-            "/jobs",
-            "normal",
-        )
-
-    planned = [application for application in active_applications if application.get("next_action")]
+        yield _item("onboarding", "Set up your workspace",
+                    "Add a resume, LinkedIn text or GitHub username so CareerPilot can find roles you qualify for.",
+                    "Get started", "/welcome")
+        return
+    if draft_version_count:
+        yield _item("resume_review", "Resume draft waiting",
+                    "Accept or reject every proposed line before downloading your tailored resume.",
+                    "Review draft", "/profile/tailor")
+    queued = {item["action"]["href"] for item in queue}
+    planned = next((item for item in active if item.get("next_action") and _application_path(item) not in queued), None)
     if planned:
-        application = planned[0]
-        return _action(
-            "application_action",
-            "Your application plan",
-            "Complete the next recorded action",
-            application["next_action"],
-            "Open application",
-            _application_path(application),
-            "normal",
-        )
-
-    return _action(
-        "growth_review",
-        "Build stronger evidence",
-        "Choose one focused growth priority",
-        "Use recurring job gaps to decide which small project or proof will improve your applications.",
-        "Open Growth",
-        "/growth",
-        "normal",
-    )
+        yield _item("application_action", f"Next step: {_label(planned)}", planned["next_action"],
+                    "Open application", _application_path(planned))
+    if job_count == 0:
+        yield _item("find_jobs", "Find a relevant role", "Search the employer index by role and location.",
+                    "Find jobs", "/jobs")
+    elif not queue and not draft_version_count and not planned:
+        yield _item("growth", "Build stronger evidence",
+                    "Use recurring job gaps to choose one small project or proof.", "Open Growth", "/growth")
 
 
-def _action(kind, eyebrow, title, description, action, path, urgency):
-    return {
-        "kind": kind,
-        "eyebrow": eyebrow,
-        "title": title,
-        "description": description,
-        "action": action,
-        "path": path,
-        "urgency": urgency,
-    }
+def _item(kind, title, reason, label, href):
+    return {"kind": kind, "title": title, "reason": reason, "action": {"label": label, "href": href}}
 
 
-def application_schedule(applications):
+def _label(application):
+    return " at ".join(filter(None, (application.get("job_title"), application.get("company")))) or "your application"
+
+
+def application_schedule(applications, now=None):
+    """Dated entries for active applications: overdue ones plus the next 14 days."""
+    horizon = (_as_utc(now or datetime.now(timezone.utc)) + UPCOMING_WINDOW).date()
     entries = []
     for application in applications:
         if application["status"] in TERMINAL_APPLICATION_STATUSES:
             continue
-        title = " at ".join(filter(None, (application.get("job_title"), application.get("company"))))
-        for field, label in (("deadline", "Deadline"), ("follow_up_at", "Follow-up")):
-            if value := application.get(field):
+        for field, label in (("deadline", "Deadline"), ("follow_up_at", "Follow-up"), ("interview_at", "Interview")):
+            if (value := application.get(field)) and _as_utc(value).date() <= horizon:
                 entries.append({
                     "id": f"{application['id']}-{field}",
-                    "date": value.date().isoformat(),
-                    "title": title or "Application",
+                    "date": _as_utc(value).date().isoformat(),
+                    "title": _label(application) if application.get("job_title") or application.get("company") else "Application",
                     "label": label,
                     "path": _application_path(application),
                 })

@@ -195,8 +195,11 @@ class ProductWorkflowIntegrationTests(TestCase):
         response = self.client.get("/today")
 
         self.assertEqual(200, response.status_code, response.text)
-        self.assertEqual("find_jobs", response.json()["action"]["kind"])
-        self.assertEqual(1, response.json()["counts"]["resumes"])
+        body = response.json()
+        self.assertEqual(["find_jobs"], [item["kind"] for item in body["queue"]])
+        self.assertEqual({}, body["pipeline"])
+        self.assertEqual(0, body["fresh_count"])
+        self.assertFalse(body["review_ready"])
 
     def test_match_and_resume_studio_reject_a_job_outside_the_students_workspace(self):
         hidden_job = Job(
@@ -297,8 +300,10 @@ class ProductWorkflowIntegrationTests(TestCase):
         today_response = self.client.get("/today")
 
         self.assertEqual(200, update_response.status_code, update_response.text)
-        self.assertEqual("application_action", today_response.json()["action"]["kind"])
-        self.assertIn("Finish the tailored resume", today_response.json()["action"]["description"])
+        item = today_response.json()["queue"][0]
+        self.assertEqual("application_action", item["kind"])
+        self.assertIn("Finish the tailored resume", item["reason"])
+        self.assertEqual({"Preparing": 1}, today_response.json()["pipeline"])
 
     def _add_version(self, missing_skills):
         version = ResumeVersion(

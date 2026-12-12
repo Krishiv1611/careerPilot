@@ -126,3 +126,18 @@ def index_results(db, user_id, jobs, profile) -> list[dict]:
         "eligibility": eligibility(job.facts, profile),
         "sources": sources.get(job.id, [job.provider] if job.provider else []),
     } for job in jobs if states[job.id] != "dismissed"]
+
+
+def fresh_jobs(db, user, *, days=7, first_seen_since=None, exclude_states=("dismissed",)):
+    """Open indexed jobs for the user's target roles that are not ruled out by eligibility."""
+    profile = candidate_profile(db, user.id)
+    if not profile or not profile.target_roles:
+        return profile, {}
+    excluded = set(db.scalars(select(UserJob.job_id).where(UserJob.user_id == user.id, UserJob.state.in_(exclude_states))))
+    jobs = {}
+    for role in profile.target_roles:
+        for job in search_index(db, {"role": role}, posted_within_days=days, limit=60, first_seen_since=first_seen_since,
+                                locations=profile.preferred_locations, employment_types=profile.employment_types):
+            if job.id not in excluded and eligibility(job.facts, profile)["status"] != "ineligible":
+                jobs[job.id] = job
+    return profile, jobs

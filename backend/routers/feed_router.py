@@ -3,9 +3,8 @@ from sqlalchemy import select
 
 from models.database import get_db
 from models.resume_model import Resume
-from models.user_job_model import UserJob
 from services.fit_report_service import compute_fit_report, find_fit_report, fit_report_response
-from services.index_search import candidate_profile, eligibility, index_results, search_index
+from services.index_search import fresh_jobs, index_results
 from utils.auth import get_current_user
 
 
@@ -13,17 +12,9 @@ router = APIRouter(tags=["Fresh feed"])
 
 
 def build_feed(db, user, days=7, limit=30):
-    profile = candidate_profile(db, user.id)
-    if not profile or not profile.target_roles:
+    profile, jobs = fresh_jobs(db, user, days=days)
+    if not jobs:
         return []
-    dismissed = set(db.scalars(select(UserJob.job_id).where(UserJob.user_id == user.id, UserJob.state == "dismissed")))
-    jobs = {}
-    for role in profile.target_roles:
-        for job in search_index(db, {"role": role}, posted_within_days=days, limit=60,
-                                locations=profile.preferred_locations, employment_types=profile.employment_types):
-            if job.id not in dismissed and eligibility(job.facts, profile)["status"] != "ineligible":
-                jobs[job.id] = job
-
     recent = sorted(jobs.values(), key=lambda job: job.posted_at or job.first_seen_at, reverse=True)[:max(60, limit)]
     resume = db.scalar(select(Resume).where(Resume.user_id == user.id)
                        .order_by(Resume.created_at.desc()).limit(1))
