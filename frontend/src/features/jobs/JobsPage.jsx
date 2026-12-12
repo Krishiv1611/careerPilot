@@ -20,7 +20,7 @@ export function JobsPage() {
   const linkedType = query.get('employment_type') ?? '';
   const linkedDays = Number(query.get('posted_within_days'));
   const feed = useResource(getFeed);
-  const [tab, setTab] = useState('results');
+  const [tab, setTab] = useState(query.get('view') === 'saved' ? 'saved' : 'results');
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState(null);
   const [adding, setAdding] = useState(false);

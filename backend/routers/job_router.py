@@ -1,10 +1,13 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from sqlalchemy.orm import Session
 
+from ingest.sync import lock_index, merge_posting
+from models.company_model import Company
 from models.database import get_db
 from models.application_model import Application
 from models.job_model import Job
@@ -14,8 +17,10 @@ from models.schemas import JobResponseModel
 from models.user_model import User
 from services.job_reality_service import audit_posting, get_posting_checks
 from services.fit_report_service import compute_fit_report
-from services.user_job_service import MANUAL_JOB_SOURCE, find_user_job, set_user_job_state, should_show_user_job
+from services.capture_service import resolve_url
+from services.user_job_service import CAPTURE_TEXT_SOURCE, MANUAL_JOB_SOURCE, PRIVATE_JOB_SOURCES, find_user_job, set_user_job_state, should_show_user_job
 from utils.auth import get_current_user
+from worker.queue import enqueue
 
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
@@ -49,6 +54,10 @@ def add_custom_job(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    return _create_user_posting(request, db, current_user)
+
+
+def _create_user_posting(request, db, current_user, source=MANUAL_JOB_SOURCE):
     job = Job(
         id=str(uuid4()),
         title=request.title,
@@ -57,7 +66,7 @@ def add_custom_job(
         description=request.description,
         job_health=audit_posting(request.model_dump(include={"title", "company", "description"})),
         url=str(request.url) if request.url else None,
-        source=MANUAL_JOB_SOURCE,
+        source=source,
         verification_status="user_entered",
         fetched_at=datetime.now(timezone.utc),
     )
@@ -76,6 +85,49 @@ def add_custom_job(
 
     db.commit()
     return _job_response(job, user_job.state)
+
+
+class CaptureRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    url: str = Field(min_length=1, max_length=4000)
+    page_text: str | None = Field(default=None, max_length=50_000)
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    company: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+@router.post("/capture", response_model=JobResponseModel)
+def capture_job(request: CaptureRequest, db=Depends(get_db), user=Depends(get_current_user)):
+    with httpx.Client(trust_env=False, limits=httpx.Limits(max_keepalive_connections=0)) as client:
+        result = resolve_url(request.url, client)
+    if "reason" in result:
+        if result["reason"] != "blocked" and request.page_text and request.title and request.company:
+            pending = CustomJobRequest(url=request.url, title=request.title, company=request.company,
+                                       description=request.page_text)
+            return _create_user_posting(pending, db, user, source=CAPTURE_TEXT_SOURCE)
+        raise HTTPException(status_code=422, detail={"code": "capture_miss", "reason": result["reason"]})
+
+    lock_index(db)
+    provider, slug = result.get("provider"), result.get("board_slug")
+    board = None
+    if provider and slug:
+        board = db.query(Company).filter(Company.provider == provider, Company.board_slug == slug).first()
+        if board is None:
+            board = Company(name=result["company"], provider=provider, board_slug=slug, active=False)
+            db.add(board)
+            db.flush()
+            enqueue(db, "companies.verify", {"company_id": board.id}, dedupe_key=f"verify-company:{board.id}")
+    existing = db.query(Job).filter(
+        Job.url == result["url"],
+        *(Job.source.is_distinct_from(source) for source in PRIVATE_JOB_SOURCES),
+    ).first()
+    job, _, _ = merge_posting(db, result, company=board.name if board else result["company"], source="capture",
+                              now=datetime.now(timezone.utc), existing_job=existing)
+    if provider and not job.provider:
+        job.verification_status = "verified_ats"
+    saved = set_user_job_state(db, user.id, job.id, "saved")
+    db.commit()
+    return _job_response(job, saved.state)
 
 
 @router.get("/all", response_model=list[JobResponseModel])
@@ -177,7 +229,7 @@ def _get_user_job(db, job_id, user_id):
     row = find_user_job(db, user_id, job_id, include_dismissed=True)
     if not row:
         job = db.query(Job).filter(Job.id == job_id).first()
-        if not job or job.source == MANUAL_JOB_SOURCE:
+        if not job or job.source in PRIVATE_JOB_SOURCES:
             raise HTTPException(status_code=404, detail="Job not found in your workspace.")
         user_job = set_user_job_state(db, user_id, job.id, "discovered")
         return job, user_job

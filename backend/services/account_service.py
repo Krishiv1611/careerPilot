@@ -27,7 +27,7 @@ from models.usage_model import UsageEvent
 from models.user_job_model import UserJob
 from models.user_model import User
 from services.github_mcp_service import uninstall_installation
-from services.user_job_service import MANUAL_JOB_SOURCE
+from services.user_job_service import PRIVATE_JOB_SOURCES
 
 
 logger = logging.getLogger(__name__)
@@ -115,7 +115,7 @@ def delete_account(db: Session, user: User) -> None:
     private_job_ids = [
         job_id for (job_id,) in db.query(Job.id)
         .join(UserJob, UserJob.job_id == Job.id)
-        .filter(UserJob.user_id == user.id, Job.source == MANUAL_JOB_SOURCE)
+        .filter(UserJob.user_id == user.id, Job.source.in_(PRIVATE_JOB_SOURCES))
         .all()
     ]
     installation = db.query(GitHubConnection).filter(

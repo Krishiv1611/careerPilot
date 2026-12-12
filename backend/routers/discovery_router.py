@@ -16,7 +16,7 @@ from services import usage
 from services.index_search import candidate_profile, eligibility, index_results, search_index
 from services.job_discovery_service import build_search_query, run_job_search, search_serpapi, search_tavily
 from services.job_reality_service import audit_posting, get_posting_checks
-from services.user_job_service import MANUAL_JOB_SOURCE, set_user_job_state
+from services.user_job_service import PRIVATE_JOB_SOURCES, set_user_job_state
 from utils.auth import get_current_user
 
 
@@ -85,7 +85,7 @@ def _save_jobs(db, jobs, user_id, profile=None):
         key = fingerprint(job["company"], job["title"], job.get("location"))
         existing_job = db.query(Job).filter(
             Job.url == job["url"],
-            Job.source.is_distinct_from(MANUAL_JOB_SOURCE),
+            *(Job.source.is_distinct_from(source) for source in PRIVATE_JOB_SOURCES),
         ).first() or db.query(Job).filter(Job.fingerprint == key).first()
 
         if existing_job:

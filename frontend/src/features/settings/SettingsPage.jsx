@@ -1,4 +1,5 @@
 import { PageHeader } from '../../components/ui/PageHeader.jsx';
+import { BookmarkletCard } from '../capture/BookmarkletCard.jsx';
 import { AccountSection } from './AccountSection.jsx';
 import { AppearanceSection } from './AppearanceSection.jsx';
 import { ConnectorsSection } from './ConnectorsSection.jsx';
@@ -11,6 +12,7 @@ export function SettingsPage() {
       <PageHeader title="Settings" />
       <AppearanceSection />
       <ConnectorsSection />
+      <BookmarkletCard />
       <UsageSection />
       <DataSection />
       <AccountSection />

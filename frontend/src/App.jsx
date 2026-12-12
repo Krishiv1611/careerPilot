@@ -26,6 +26,7 @@ const Studio = lazy(() => import('./features/studio/StudioPage.jsx').then(({ Stu
 const Applications = lazy(() => import('./features/applications/ApplicationsPage.jsx').then(({ ApplicationsPage }) => ({ default: ApplicationsPage })));
 const Growth = lazy(() => import('./features/growth/GrowthPage.jsx').then(({ GrowthPage }) => ({ default: GrowthPage })));
 const Settings = lazy(() => import('./features/settings/SettingsPage.jsx').then(({ SettingsPage }) => ({ default: SettingsPage })));
+const Capture = lazy(() => import('./features/capture/CapturePage.jsx').then(({ CapturePage }) => ({ default: CapturePage })));
 
 function ThemeSync() {
   const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference, () => 'system');
@@ -80,6 +81,7 @@ function AppContent() {
             <Route path="/applications" element={<Applications />} />
             <Route path="/growth" element={<Growth />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/capture" element={<Capture />} />
           </Route>
           <Route path="/upload" element={<Navigate replace to="/profile" />} />
           <Route path="/add-job" element={<Navigate replace to="/jobs" />} />

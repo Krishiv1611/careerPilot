@@ -3,6 +3,8 @@ from uuid import uuid4
 
 VALID_USER_JOB_STATES = {"discovered", "saved", "dismissed"}
 MANUAL_JOB_SOURCE = "Direct Paste"
+CAPTURE_TEXT_SOURCE = "capture_text"
+PRIVATE_JOB_SOURCES = (MANUAL_JOB_SOURCE, CAPTURE_TEXT_SOURCE)
 
 
 def next_user_job_state(current_state, requested_state):

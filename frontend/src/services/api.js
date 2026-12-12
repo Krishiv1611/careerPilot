@@ -64,6 +64,8 @@ export const addCustomJob = async (jobPayload) => {
     return response.data;
 };
 
+export const captureJob = async (payload) => (await api.post('/jobs/capture', payload)).data;
+
 export const dismissJob = async (jobId) => {
     const response = await api.post(`/jobs/${jobId}/dismiss`);
     return response.data;

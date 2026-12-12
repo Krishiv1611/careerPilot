@@ -222,3 +222,19 @@ def sync_company_job(db: Session, payload: dict) -> None:
     if company and company.active:
         with httpx.Client() as client:
             sync_company(db, company, client, datetime.now(UTC))
+
+
+@task("companies.verify")
+def verify_company_job(db: Session, payload: dict) -> None:
+    company = db.get(Company, payload["company_id"])
+    if company is None or company.active:
+        return
+    result = None
+    if company.provider not in get_settings().disabled_providers:
+        with httpx.Client() as client:
+            result = adapters[company.provider](company.board_slug, client)
+    if result:
+        company.last_status = result["status"]
+        company.active = result["status"] == "ok"
+        if company.active:
+            enqueue(db, "ingest.sync_company", {"company_id": company.id}, dedupe_key=f"sync-verified:{company.id}")
