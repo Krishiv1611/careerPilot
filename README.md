@@ -66,6 +66,8 @@ On Render, add a Background Worker service using the backend image and the same 
 
 After migration, run `python -m scripts.seed_companies --verify` from `backend` to load the employer registry. The command enables boards that return a valid public feed. Add `--dry-run` to check the seed without writing to the database. Set `DISABLED_PROVIDERS` to a comma-separated list to pause ingestion from specific providers.
 
+The worker schedules reminders and saved-search digests in each user's time zone. Users can manage email preferences and copy or replace their private calendar URL in Settings. Delivery requires a verified address and a configured email provider.
+
 **Same-origin API (required for login to persist):** the frontend calls `/api` on its own domain.
 - Vercel: replace `REPLACE-WITH-RENDER-HOST` in `frontend/vercel.json` with your Render service host and do **not** set `VITE_BACKEND_URL` for the production build.
 - Docker: `frontend/nginx.conf` proxies `/api/` to the `backend` service.

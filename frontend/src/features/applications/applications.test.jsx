@@ -13,6 +13,7 @@ vi.mock('../../services/api.js', () => ({
   getApplicationEvents: vi.fn(async () => ({ items: [] })),
   updateApplicationStatus: vi.fn(),
   updateApplicationDetails: vi.fn(),
+  completeFollowUp: vi.fn(),
   getApplicationPack: vi.fn(),
   draftApplicationPack: vi.fn(),
   saveApplicationPack: vi.fn(),

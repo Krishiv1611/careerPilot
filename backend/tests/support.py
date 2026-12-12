@@ -128,6 +128,7 @@ IDOR_MATRIX: list[tuple[str, str, str, dict | None]] = [
     ("put", "/applications/{id}/pack", "application", {}),
     ("get", "/applications/{id}/pack/export?format=zip", "application", None),
     ("get", "/applications/{id}/events", "application", None),
+    ("post", "/applications/{id}/follow-up/complete", "application", {"snooze_days": 7}),
     ("post", "/github/evidence/{id}/approve", "evidence", {"selected_skills": [], "contribution": "x", "wording": "x", "confirmed": True}),
     ("post", "/growth/priorities/{id}/complete", "priority", {"external_confirmation": True}),
     ("get", "/jobs/{id}", "job", None),

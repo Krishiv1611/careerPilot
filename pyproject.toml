@@ -29,6 +29,7 @@ dependencies = [
     "sentry-sdk[fastapi]>=2.20,<3",
     "sqlalchemy>=2.0.43,<3",
     "tavily-python>=0.7.17,<1",
+    "tzdata>=2026.3,<2027",
     "uvicorn[standard]>=0.40,<1",
 ]
 

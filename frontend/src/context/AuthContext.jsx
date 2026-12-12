@@ -37,6 +37,12 @@ export const AuthProvider = ({ children }) => {
         };
     }, []);
 
+    const refreshSession = async () => {
+        const response = await api.get('/auth/me');
+        setUser(response.data);
+        return response.data;
+    };
+
     const login = async (email, password) => {
         try {
             await api.post('/auth/login', new URLSearchParams({
@@ -48,8 +54,7 @@ export const AuthProvider = ({ children }) => {
                 }
             });
 
-            const userResponse = await api.get('/auth/me');
-            setUser(userResponse.data);
+            await refreshSession();
             setBootError('');
             navigate(location.state?.from?.pathname || safeNextPath(location.search), { replace: true });
             return { success: true };
@@ -84,7 +89,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, signup, logout, loading, bootError }}>
+        <AuthContext.Provider value={{ user, login, signup, logout, refreshSession, loading, bootError }}>
             {children}
         </AuthContext.Provider>
     );

@@ -5,7 +5,7 @@ import { apiErrorMessage } from '../../app/api-errors.js';
 import { Badge, Button, Field, Icon, InlineNotice, List, ListRow, Section, Select, Sheet, Skeleton } from '../../components/ui/index.js';
 import { formatDate } from '../../lib/dates.js';
 import { useResource } from '../../lib/useResource.js';
-import { getResumeVersions, linkApplicationResume, updateApplicationDetails } from '../../services/api.js';
+import { completeFollowUp, getResumeVersions, linkApplicationResume, updateApplicationDetails } from '../../services/api.js';
 import { PlanForm } from './PlanForm.jsx';
 import { Timeline } from './Timeline.jsx';
 
@@ -87,7 +87,12 @@ export function ApplicationSheet({ application, allowed, onClose, onAction, onUp
             </div>
           )}
         </div>
-        <PlanForm application={application} onSave={async (update) => onUpdate(await updateApplicationDetails(application.id, update))} />
+        <PlanForm application={application} onSave={async (update) => onUpdate(await updateApplicationDetails(application.id, update))}
+          onFollowUp={async (snooze) => {
+            const updated = await completeFollowUp(application.id, snooze);
+            onUpdate(updated);
+            return updated;
+          }} />
         <ResumeLink application={application} onUpdate={onUpdate} />
         <Section title="Prepare">
           <List>

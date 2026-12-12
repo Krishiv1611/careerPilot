@@ -17,6 +17,7 @@ from models.database import get_db
 
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 _SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_PRIVATE_PATH = re.compile(r"(/(?:calendar|email/unsubscribe)/)[^/? ]+(?:\?[^ ]*)?")
 logger = logging.getLogger("careerpilot")
 
 
@@ -34,6 +35,14 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
+class PrivatePathFilter(logging.Filter):
+    def filter(self, record):
+        if record.name == "uvicorn.access" and isinstance(record.args, tuple) and len(record.args) == 5:
+            client, method, path, version, status = record.args
+            record.args = (client, method, _PRIVATE_PATH.sub(r"\1[redacted]", path), version, status)
+        return True
+
+
 def configure_logging(settings: Settings) -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
@@ -41,6 +50,9 @@ def configure_logging(settings: Settings) -> None:
     root.handlers = [handler]
     root.setLevel(logging.INFO if settings.environment == "production" else logging.DEBUG)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(existing, PrivatePathFilter) for existing in access.filters):
+        access.addFilter(PrivatePathFilter())
 
 
 def configure_sentry(settings: Settings) -> bool:

@@ -24,6 +24,7 @@ cryptography>=46,<47
 langgraph==0.6.4
 mcp>=1.13,<3
 httpx>=0.28,<1
+tzdata>=2026.3,<2027
 
 # Real job providers
 requests>=2.32,<3

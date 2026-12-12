@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -28,6 +28,7 @@ from services.fit_report_service import compute_fit_report, find_fit_report, fit
 from services.interview_stress_test_service import generate_resume_defense_matrix
 from services.llm_client import LLMUnavailable, ai_unavailable_http
 from services.pack_service import Outreach, build_pack, export_pack, freeze_pack, get_pack, pack_response, save_pack
+from services.reminder_service import as_utc, utc_due_date, user_zone
 from services.user_job_service import find_user_job, set_user_job_state
 from utils.auth import get_current_user
 
@@ -135,7 +136,7 @@ def update_application_status(
     current_user: User = Depends(get_current_user),
 ):
     application = _get_owned_application(db, application_id, current_user.id, lock=True)
-    follow_up_at = request.follow_up_at if "follow_up_at" in request.model_fields_set else application.follow_up_at
+    follow_up_at = utc_due_date(current_user, request.follow_up_at) if "follow_up_at" in request.model_fields_set else application.follow_up_at
 
     try:
         status_change = change_status(application.status, request.status, "user", follow_up_at=follow_up_at)
@@ -155,7 +156,7 @@ def update_application_status(
     if "notes" in request.model_fields_set:
         _update_event_field(db, application, "notes", request.notes)
     if "deadline" in request.model_fields_set:
-        application.deadline = request.deadline
+        application.deadline = utc_due_date(current_user, request.deadline)
     if "follow_up_at" in status_change or "follow_up_at" in request.model_fields_set:
         _update_event_field(db, application, "follow_up_at", status_change.get("follow_up_at", follow_up_at))
 
@@ -192,6 +193,8 @@ def update_application_details(
 ):
     application = _get_owned_application(db, application_id, current_user.id, lock=True)
     for field, value in request.model_dump(exclude_unset=True).items():
+        if field in {"deadline", "follow_up_at", "interview_at"}:
+            value = utc_due_date(current_user, value)
         _update_event_field(db, application, field, value)
     db.commit()
     db.refresh(application)
@@ -227,13 +230,32 @@ class ManualPack(BaseModel):
 
 
 def _update_event_field(db, application, field, value):
-    if getattr(application, field) == value:
+    previous = getattr(application, field)
+    if previous == value or isinstance(previous, datetime) and isinstance(value, datetime) and as_utc(previous) == as_utc(value):
         return
     setattr(application, field, value)
     if field == "notes":
         record_event(db, application, "note", note=value, source="user")
     if field == "follow_up_at":
         record_event(db, application, "follow_up_set", date=value.isoformat() if value else None, source="user")
+    if field == "interview_at" and value is not None:
+        record_event(db, application, "interview_round", scheduled_at=value.isoformat(), source="user")
+
+
+class CompleteFollowUp(BaseModel):
+    snooze_days: int = Field(7, ge=0, le=90)
+
+
+@router.post("/{application_id}/follow-up/complete", response_model=ApplicationResponseModel)
+def complete_follow_up(application_id: str, request: CompleteFollowUp, db=Depends(get_db), user=Depends(get_current_user)):
+    application = _get_owned_application(db, application_id, user.id, lock=True)
+    zone = user_zone(user)
+    today = datetime.now(timezone.utc).astimezone(zone).date()
+    record_event(db, application, "follow_up_done", status=application.status, source="user", local_date=today.isoformat())
+    scheduled = datetime.combine(today + timedelta(days=request.snooze_days), time.min, zone) if request.snooze_days else None
+    _update_event_field(db, application, "follow_up_at", as_utc(scheduled) if scheduled else None)
+    db.commit()
+    return application
 
 
 @router.get("/{application_id}/events")

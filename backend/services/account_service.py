@@ -28,6 +28,7 @@ from models.saved_search_model import SavedSearch
 from models.usage_model import UsageEvent
 from models.user_job_model import UserJob
 from models.user_model import User
+from models.user_prefs_model import UserPrefs
 from services.github_mcp_service import uninstall_installation
 from services.user_job_service import PRIVATE_JOB_SOURCES
 
@@ -51,13 +52,14 @@ EXPORT_TABLES = [
     ("usage_events", UsageEvent),
     ("saved_searches", SavedSearch),
     ("notifications", Notification),
+    ("user_preferences", UserPrefs),
 ]
-HIDDEN_COLUMNS = {"hashed_password", "stored_filename", "token_version", "token_hash"}
+HIDDEN_COLUMNS = {"hashed_password", "stored_filename", "token_version", "token_hash", "calendar_token", "unsubscribe_token"}
 
 # Children before parents so foreign keys never block a delete.
 DELETE_ORDER = [GitHubEvidence, ApplicationPack, ApplicationEvent, Application, MatchResult, ResumeVersion, Resume, UserJob,
                 GrowthPriority, CandidateProfile, PlatformAccount, GitHubConnection, UsageEvent, AuthToken,
-                SavedSearch, Notification]
+                SavedSearch, Notification, UserPrefs]
 
 
 def _jsonable(value):

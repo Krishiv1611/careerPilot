@@ -17,6 +17,7 @@ configure_sentry(SETTINGS)
 
 from routers.application_router import router as application_router
 from routers.auth_router import router as auth_router
+from routers.calendar_router import router as calendar_router
 from routers.connector_router import router as connector_router
 from routers.discovery_router import router as discovery_router
 from routers.feed_router import router as feed_router
@@ -51,6 +52,7 @@ app.add_middleware(RequestIdMiddleware)
 
 app.include_router(health_router)
 app.include_router(auth_router)
+app.include_router(calendar_router)
 app.include_router(profile_router)
 app.include_router(connector_router)
 app.include_router(resume_router)

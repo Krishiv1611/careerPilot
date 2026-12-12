@@ -44,6 +44,7 @@ class UserResponse(BaseModel):
     id: int
     email: EmailStr
     full_name: str | None = None
+    timezone: str = "Asia/Kolkata"
     
     class Config:
         from_attributes = True

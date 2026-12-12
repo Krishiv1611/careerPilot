@@ -25,15 +25,18 @@ class EmailSendFailed(RuntimeError):
 
 
 def send(to: str, subject: str, text: str, *, settings: Settings | None = None,
-         transport: httpx.BaseTransport | None = None) -> None:
+         transport: httpx.BaseTransport | None = None, idempotency_key: str | None = None) -> None:
     settings = settings or get_settings()
     message = {"to": to, "subject": subject, "text": text}
     if settings.resend_api_key and settings.email_from:
+        headers = {"Authorization": f"Bearer {settings.resend_api_key}"}
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
         try:
             with httpx.Client(transport=transport, timeout=10) as client:
                 response = client.post(
                     RESEND_ENDPOINT,
-                    headers={"Authorization": f"Bearer {settings.resend_api_key}"},
+                    headers=headers,
                     json={"from": settings.email_from, "to": [to], "subject": subject, "text": text},
                 )
         except httpx.HTTPError as error:
@@ -44,4 +47,4 @@ def send(to: str, subject: str, text: str, *, settings: Settings | None = None,
     if settings.environment == "production":
         raise EmailNotConfigured("EMAIL_FROM and RESEND_API_KEY must be set to send email.")
     outbox.append(message)
-    logger.info("Email (dev transport, not sent) to=%s subject=%s\n%s", to, subject, text)
+    logger.info("Email staged in the development outbox: %s", subject)

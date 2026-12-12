@@ -21,6 +21,8 @@ class Application(Base):
     next_action = Column(Text, nullable=True)
     deadline = Column(DateTime, nullable=True)
     follow_up_at = Column(DateTime, nullable=True)
+    interview_at = Column(DateTime(timezone=True))
+    recruiter_email = Column(String(254))
     notes = Column(Text, nullable=True)
 
     overall_fit_score = Column(Float, nullable=True)

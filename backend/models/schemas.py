@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class ResumeResponseModel(BaseModel):
@@ -68,6 +68,8 @@ class ApplicationDetailsUpdateModel(BaseModel):
     notes: str | None = None
     deadline: datetime | None = None
     follow_up_at: datetime | None = None
+    interview_at: datetime | None = None
+    recruiter_email: EmailStr | None = Field(default=None, max_length=254)
 
 
 class ApplicationResumeLinkModel(BaseModel):
@@ -115,6 +117,8 @@ class ApplicationResponseModel(BaseModel):
     next_action: str | None = None
     deadline: datetime | None = None
     follow_up_at: datetime | None = None
+    interview_at: datetime | None = None
+    recruiter_email: str | None = None
     notes: str | None = None
     timeline: list[dict[str, Any]] = Field(default_factory=list)
     created_at: datetime

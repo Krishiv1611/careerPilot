@@ -83,6 +83,16 @@ export const removeSavedSearch = async (id) => api.delete(`/saved-searches/${enc
 export const getNotifications = async () => (await api.get('/notifications')).data;
 export const markNotificationRead = async (id) => (await api.post(`/notifications/${encodeURIComponent(id)}/read`)).data;
 export const markAllNotificationsRead = async () => (await api.post('/notifications/read-all')).data;
+export const getPreferences = async () => (await api.get('/preferences')).data;
+export const updatePreferences = async (preferences) => (await api.patch('/preferences', preferences)).data;
+export const rotateCalendar = async () => (await api.post('/calendar/rotate')).data;
+export const completeFollowUp = async (id, snoozeDays = 7) =>
+    (await api.post('/applications/' + encodeURIComponent(id) + '/follow-up/complete', { snooze_days: snoozeDays })).data;
+
+export function calendarSubscriptionUrl(path) {
+    const base = new URL(API_URL, window.location.origin);
+    return base.origin + base.pathname.replace(/\/$/, '') + path;
+}
 
 export const getAllApplications = async () => {
     const response = await api.get('/applications/all');
