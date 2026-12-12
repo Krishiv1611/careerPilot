@@ -111,6 +111,8 @@ export const getToday = async () => {
     return response.data;
 };
 
+export const getWeeklyReview = async (week) => (await api.get('/review', { params: week ? { week } : {} })).data;
+
 export const getWorkspaceUsage = async () => (await api.get('/auth/me/usage')).data;
 
 export const getWorkspaceArchive = async () => {

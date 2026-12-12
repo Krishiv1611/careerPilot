@@ -1,6 +1,6 @@
 const destinations = new Set([
   '/', '/login', '/signup', '/forgot-password', '/reset-password', '/verify-email',
-  '/dashboard', '/jobs', '/applications', '/profile', '/profile/tailor', '/growth', '/settings', '/capture',
+  '/dashboard', '/jobs', '/applications', '/profile', '/profile/tailor', '/growth', '/settings', '/capture', '/review',
 ]);
 
 export const MIGRATED = ['src/'];

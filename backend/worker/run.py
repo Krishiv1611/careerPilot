@@ -79,6 +79,7 @@ def main():
     import ingest.match_saved  # noqa: F401  register workspace notifications
     import ingest.sync  # noqa: F401  register board tasks
     import services.reminder_service  # noqa: F401  register reminders and digests
+    import services.weekly_review_service  # noqa: F401  register weekly reviews
 
     logging.basicConfig(level=logging.INFO)
     while True:

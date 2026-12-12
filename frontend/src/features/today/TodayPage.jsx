@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Button, InlineNotice, PageHeader, Skeleton } from '../../components/ui/index.js';
 import { useResource } from '../../lib/useResource.js';
 import { getAllApplications, getToday } from '../../services/api.js';
@@ -13,7 +14,8 @@ export function TodayPage() {
 
   return (
     <div className="grid gap-12">
-      <PageHeader title="Today" eyebrow={calendarDate.format(new Date())} />
+      <PageHeader title="Today" eyebrow={calendarDate.format(new Date())}
+        actions={<Button asChild variant="secondary"><Link to="/review">Weekly review</Link></Button>} />
       {today.loading && (
         <div role="status" aria-label="Loading Today" className="grid gap-4">
           <Skeleton className="h-24" />

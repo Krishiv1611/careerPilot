@@ -147,8 +147,10 @@ def update_application_status(
     application.status = status_change["status"]
     application.status_source = status_change["status_source"]
     event = status_change["timeline_event"]
+    attribution = {"resume_version_id": application.resume_version_id,
+                   "source_board": application.job.source if application.job else None} if application.status == "Applied" else {}
     record_event(db, application, event.get("event", "status_changed"), from_status=previous_status,
-                 to_status=application.status, source="user", occurred_at=datetime.fromisoformat(event["created_at"]))
+                 to_status=application.status, source="user", occurred_at=datetime.fromisoformat(event["created_at"]), **attribution)
     if application.status == "Applied" and freeze_pack(db, application):
         record_event(db, application, "pack_frozen", status=application.status, source="user")
     if "next_action" in request.model_fields_set:

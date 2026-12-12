@@ -28,6 +28,7 @@ from routers.match_router import router as match_router
 from routers.notification_router import router as notification_router
 from routers.profile_router import router as profile_router
 from routers.resume_router import router as resume_router
+from routers.review_router import router as review_router
 from routers.resume_studio_router import router as resume_studio_router
 from routers.today_router import router as today_router
 
@@ -56,6 +57,7 @@ app.include_router(calendar_router)
 app.include_router(profile_router)
 app.include_router(connector_router)
 app.include_router(resume_router)
+app.include_router(review_router)
 app.include_router(discovery_router)
 app.include_router(feed_router)
 app.include_router(job_router)
