@@ -1,0 +1,14 @@
+{
+  "totalFound": 1,
+  "offset": 0,
+  "limit": 100,
+  "content": [
+    {
+      "id": "example-job",
+      "name": "Software Engineering Intern",
+      "location": {"city": "Pune", "country": "IN", "remote": false},
+      "releasedDate": "2026-12-07T10:30:00Z",
+      "postingUrl": "https://jobs.smartrecruiters.com/example/example-job"
+    }
+  ]
+}

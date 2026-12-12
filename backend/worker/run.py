@@ -76,6 +76,8 @@ def run_once(db: Session, now: datetime) -> int:
 
 
 def main():
+    import ingest.sync  # noqa: F401  register board tasks
+
     logging.basicConfig(level=logging.INFO)
     while True:
         try:

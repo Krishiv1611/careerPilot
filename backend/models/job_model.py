@@ -1,12 +1,13 @@
 # backend/models/job_model.py
 
-from sqlalchemy import Column, String, Text, Date, DateTime, JSON
+from sqlalchemy import Boolean, Column, ForeignKey, String, Text, Date, DateTime, JSON, UniqueConstraint
 from sqlalchemy.orm import relationship
 from .database import Base
 
 
 class Job(Base):
     __tablename__ = "jobs"
+    __table_args__ = (UniqueConstraint("provider", "provider_job_id", name="uq_jobs_provider_posting"),)
 
     id = Column(String, primary_key=True, index=True)
 
@@ -27,6 +28,15 @@ class Job(Base):
     source = Column(String, nullable=True) # e.g. "Google Jobs", "Tavily", "Internal"
     verification_status = Column(String, nullable=False, default="stored")
     fetched_at = Column(DateTime(timezone=True), nullable=True)
+    company_id = Column(String(36), ForeignKey("companies.id", ondelete="SET NULL"), index=True)
+    provider = Column(String(32))
+    provider_job_id = Column(String)
+    fingerprint = Column(String(40), index=True)
+    first_seen_at = Column(DateTime(timezone=True))
+    last_seen_at = Column(DateTime(timezone=True))
+    closed_at = Column(DateTime(timezone=True))
+    is_remote = Column(Boolean)
+    posted_at = Column(DateTime(timezone=True))
 
     # Relationship (job → applications)
     applications = relationship("Application", back_populates="job")

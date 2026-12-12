@@ -1,0 +1,14 @@
+{
+  "name": "Example",
+  "jobs": [
+    {
+      "shortcode": "example-job",
+      "title": "Backend Intern",
+      "city": "Bengaluru",
+      "country": "India",
+      "description": "<p>Build APIs.</p>",
+      "published_on": "2026-12-07",
+      "application_url": "https://apply.workable.com/example/j/example-job/"
+    }
+  ]
+}

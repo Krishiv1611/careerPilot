@@ -47,7 +47,8 @@ env/
 *.swo
 
 # Project Specific
-backend/data/
+backend/data/*
+!backend/data/companies_seed.json
 /data/
 # Keep the directory but ignore content (optional, if we want to track the dir)
 # !backend/data/.gitkeep
@@ -68,6 +69,7 @@ frontend/.vite/
 coverage/
 htmlcov/
 .agents/
+/.superpowers/sdd/
 
 # Database (Explicit)
 *.db

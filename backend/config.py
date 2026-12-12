@@ -71,6 +71,14 @@ class Settings(BaseSettings):
 
     llm_daily_quota: int = 40
     search_hourly_quota: int = 10
+    disabled_providers: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    @field_validator("disabled_providers", mode="before")
+    @classmethod
+    def _split_providers(cls, value):
+        if isinstance(value, str):
+            return [item.strip().lower() for item in value.split(",") if item.strip()]
+        return value
 
     @field_validator("cors_origins", mode="before")
     @classmethod
