@@ -22,7 +22,6 @@ class Application(Base):
     deadline = Column(DateTime, nullable=True)
     follow_up_at = Column(DateTime, nullable=True)
     notes = Column(Text, nullable=True)
-    timeline = Column(JSON, nullable=False, default=list)
 
     overall_fit_score = Column(Float, nullable=True)
     skill_match_score = Column(Float, nullable=True)
@@ -36,3 +35,10 @@ class Application(Base):
     # Relationships
     resume = relationship("Resume", back_populates="applications")
     job = relationship("Job", back_populates="applications")
+    events = relationship("ApplicationEvent", back_populates="application", order_by="ApplicationEvent.id",
+                          cascade="all, delete-orphan", lazy="selectin")
+
+    @property
+    def timeline(self):
+        """Compatibility projection for existing application response clients."""
+        return [event.legacy_entry() for event in self.events]

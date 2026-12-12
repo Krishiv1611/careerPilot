@@ -93,7 +93,7 @@ def seed_owned_resources(h: ApiHarness, owner: User) -> dict[str, str]:
     h.db.add(version)
     h.db.flush()
     application = Application(id=str(uuid4()), user_id=owner.id, job_id=job.id,
-                              resume_id=resume.id, status="Saved", timeline=[])
+                              resume_id=resume.id, status="Saved")
     evidence = GitHubEvidence(id=str(uuid4()), user_id=owner.id, resume_version_id=version.id,
                               repository="owner/repo", evidence={"lines": []})
     priority = GrowthPriority(id=str(uuid4()), user_id=owner.id, skill="docker",
@@ -127,6 +127,7 @@ IDOR_MATRIX: list[tuple[str, str, str, dict | None]] = [
     ("post", "/applications/{id}/pack", "application", {}),
     ("put", "/applications/{id}/pack", "application", {}),
     ("get", "/applications/{id}/pack/export?format=zip", "application", None),
+    ("get", "/applications/{id}/events", "application", None),
     ("post", "/github/evidence/{id}/approve", "evidence", {"selected_skills": [], "contribution": "x", "wording": "x", "confirmed": True}),
     ("post", "/growth/priorities/{id}/complete", "priority", {"external_confirmation": True}),
     ("get", "/jobs/{id}", "job", None),

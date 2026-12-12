@@ -94,6 +94,8 @@ export const getApplicationTransitions = async () => {
     return response.data;
 };
 
+export const getApplicationEvents = async (id) => (await api.get(`/applications/${encodeURIComponent(id)}/events`)).data;
+
 export const getToday = async () => {
     const response = await api.get('/today');
     return response.data;

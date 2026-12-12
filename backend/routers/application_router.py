@@ -23,7 +23,7 @@ from models.schemas import (
 from models.user_model import User
 from models.user_job_model import UserJob
 from services.application_autopsy_service import CLOSED_OUTCOMES, run_application_autopsy
-from services.application_service import ALLOWED_TRANSITIONS, build_new_application, change_status
+from services.application_service import ALLOWED_TRANSITIONS, build_new_application, change_status, record_event
 from services.fit_report_service import compute_fit_report, find_fit_report, fit_report_response
 from services.interview_stress_test_service import generate_resume_defense_matrix
 from services.llm_client import LLMUnavailable, ai_unavailable_http
@@ -81,12 +81,16 @@ def create_application(
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
+    application_data.pop("timeline")
     application = Application(
         id=str(uuid4()),
         user_id=current_user.id,
         **application_data,
     )
     db.add(application)
+    record_event(db, application, "status_changed", to_status="Saved", source="user")
+    if application.resume_version_id:
+        record_event(db, application, "resume_linked", resume_version_id=application.resume_version_id, source="user")
     set_user_job_state(db, current_user.id, request.job_id, "saved")
     db.commit()
     db.refresh(application)
@@ -138,19 +142,22 @@ def update_application_status(
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
+    previous_status = application.status
     application.status = status_change["status"]
     application.status_source = status_change["status_source"]
-    application.timeline = [*(application.timeline or []), status_change["timeline_event"]]
+    event = status_change["timeline_event"]
+    record_event(db, application, event.get("event", "status_changed"), from_status=previous_status,
+                 to_status=application.status, source="user", occurred_at=datetime.fromisoformat(event["created_at"]))
     if application.status == "Applied" and freeze_pack(db, application):
-        _append_pack_event(application, "pack_frozen")
+        record_event(db, application, "pack_frozen", status=application.status, source="user")
     if "next_action" in request.model_fields_set:
         application.next_action = request.next_action
     if "notes" in request.model_fields_set:
-        application.notes = request.notes
+        _update_event_field(db, application, "notes", request.notes)
     if "deadline" in request.model_fields_set:
         application.deadline = request.deadline
     if "follow_up_at" in status_change or "follow_up_at" in request.model_fields_set:
-        application.follow_up_at = status_change.get("follow_up_at", follow_up_at)
+        _update_event_field(db, application, "follow_up_at", status_change.get("follow_up_at", follow_up_at))
 
     db.commit()
     db.refresh(application)
@@ -170,13 +177,7 @@ def link_resume_version(
         return application
     application.resume_id = version.resume_id
     application.resume_version_id = version.id
-    application.timeline = [*(application.timeline or []), {
-        "event": "resume_linked",
-        "resume_version_id": version.id,
-        "status": application.status,
-        "source": "user",
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }]
+    record_event(db, application, "resume_linked", resume_version_id=version.id, status=application.status, source="user")
     db.commit()
     db.refresh(application)
     return application
@@ -189,11 +190,9 @@ def update_application_details(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    application = _get_owned_application(db, application_id, current_user.id)
-    application.next_action = request.next_action
-    application.notes = request.notes
-    application.deadline = request.deadline
-    application.follow_up_at = request.follow_up_at
+    application = _get_owned_application(db, application_id, current_user.id, lock=True)
+    for field, value in request.model_dump(exclude_unset=True).items():
+        _update_event_field(db, application, field, value)
     db.commit()
     db.refresh(application)
     return application
@@ -227,11 +226,23 @@ class ManualPack(BaseModel):
     outreach: Outreach = Field(default_factory=Outreach)
 
 
-def _append_pack_event(application, kind):
-    application.timeline = [*(application.timeline or []), {
-        "event": kind, "status": application.status, "source": "user",
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }]
+def _update_event_field(db, application, field, value):
+    if getattr(application, field) == value:
+        return
+    setattr(application, field, value)
+    if field == "notes":
+        record_event(db, application, "note", note=value, source="user")
+    if field == "follow_up_at":
+        record_event(db, application, "follow_up_set", date=value.isoformat() if value else None, source="user")
+
+
+@router.get("/{application_id}/events")
+def read_events(application_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+    application = _get_owned_application(db, application_id, user.id)
+    return {"items": [{
+        "id": event.id, "kind": event.kind, "from_status": event.from_status, "to_status": event.to_status,
+        "data": event.data, "occurred_at": event.occurred_at,
+    } for event in application.events]}
 
 
 def _require_pack(db, application):
@@ -254,7 +265,7 @@ def draft_pack(application_id: str, request: PackRequest, db=Depends(get_db), us
         pack = build_pack(db, user=user, application=application, screening_questions=questions)
     except LLMUnavailable as error:
         raise ai_unavailable_http(error) from error
-    _append_pack_event(application, "pack_built")
+    record_event(db, application, "pack_built", status=application.status, source="user")
     db.commit()
     return pack_response(pack)
 
@@ -264,7 +275,7 @@ def write_pack(application_id: str, request: ManualPack, db=Depends(get_db), use
     application = _get_owned_application(db, application_id, user.id, lock=True)
     pack = save_pack(db, application, request.cover_letter,
                      [item.model_dump() for item in request.screening], request.outreach.model_dump())
-    _append_pack_event(application, "pack_built")
+    record_event(db, application, "pack_built", status=application.status, source="user")
     db.commit()
     return pack_response(pack)
 

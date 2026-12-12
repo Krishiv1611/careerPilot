@@ -10,6 +10,7 @@ import { ApplicationsPage } from './ApplicationsPage.jsx';
 vi.mock('../../services/api.js', () => ({
   getAllApplications: vi.fn(),
   getApplicationTransitions: vi.fn(),
+  getApplicationEvents: vi.fn(async () => ({ items: [] })),
   updateApplicationStatus: vi.fn(),
   updateApplicationDetails: vi.fn(),
   getApplicationPack: vi.fn(),

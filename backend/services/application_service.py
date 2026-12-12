@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+from models.application_event_model import ApplicationEvent
+
 
 ALLOWED_TRANSITIONS = {
     "Saved": {"Preparing", "Applied", "Withdrawn"},
@@ -60,3 +62,12 @@ def _timeline_event(status, source, *, now=None):
         "source": source,
         "created_at": (now or datetime.now(timezone.utc)).isoformat(),
     }
+
+
+def record_event(db, application, kind, *, occurred_at=None, from_status=None, to_status=None, **data):
+    event = ApplicationEvent(
+        application=application, user_id=application.user_id, kind=kind, from_status=from_status, to_status=to_status,
+        data=data, occurred_at=occurred_at or datetime.now(timezone.utc),
+    )
+    db.add(event)
+    return event

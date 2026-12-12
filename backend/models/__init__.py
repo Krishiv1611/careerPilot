@@ -18,3 +18,4 @@ from .job_source_model import JobSource
 from .saved_search_model import SavedSearch
 from .notification_model import Notification
 from .application_pack_model import ApplicationPack
+from .application_event_model import ApplicationEvent

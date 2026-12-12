@@ -48,7 +48,7 @@ class SavedSearchTests(TestCase):
         self.posting("applied", closed=True)
         for identifier in ("closed", "applied"):
             self.h.db.add(UserJob(id=f"saved-{identifier}", user_id=self.user.id, job_id=identifier, state="saved"))
-        self.h.db.add(Application(id="application", user_id=self.user.id, job_id="applied", status="Applied", timeline=[]))
+        self.h.db.add(Application(id="application", user_id=self.user.id, job_id="applied", status="Applied"))
         self.h.db.commit()
         match_saved(self.h.db, self.now - timedelta(minutes=5), self.now)
         self.h.db.commit()

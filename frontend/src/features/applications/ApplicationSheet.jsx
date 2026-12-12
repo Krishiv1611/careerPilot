@@ -96,7 +96,7 @@ export function ApplicationSheet({ application, allowed, onClose, onAction, onUp
             ))}
           </List>
         </Section>
-        <Timeline events={application.timeline} />
+        <Timeline applicationId={application.id} eventCount={application.timeline?.length} />
         <div className="flex flex-wrap gap-2">
           {application.resume_version_id && <Button variant="secondary" onClick={() => onAction('download', application)}>Download submitted resume</Button>}
           <Button variant="link" onClick={() => onAction('delete', application)}>Delete application</Button>
