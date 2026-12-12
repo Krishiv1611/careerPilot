@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -11,6 +11,7 @@ from ingest.adapters import adapters
 from ingest.adapters.normalize import stable_job_id
 from ingest.extract import extract_facts
 from ingest.fingerprint import fingerprint
+from ingest.signals import refresh_signals, source_observation, utc
 from models.company_model import Company
 from models.job_model import Job
 from models.job_source_model import JobSource
@@ -108,6 +109,10 @@ def merge_posting(db: Session, posting: dict, *, company: str, source: str, now:
         job.last_seen_at = now
         job.fetched_at = now
     if board:
+        cutoff = now - timedelta(days=90)
+        prior_close = utc(job.closed_at)
+        if prior_close and prior_close >= cutoff:
+            job.reopened_at = [value for value in job.reopened_at or [] if utc(value) and utc(value) >= cutoff] + [now.isoformat()]
         job.closed_at = None
     db.flush()
     record = existing_source or db.scalar(select(JobSource).where(
@@ -124,9 +129,7 @@ def merge_posting(db: Session, posting: dict, *, company: str, source: str, now:
         record.provider_job_id = posting_id
         record.url = url
         record.closed_at = None
-        record.provider_data = {key: posting[key] for key in (
-            "posted_timestamp", "updated_timestamp", "compensation", "additional_locations",
-        ) if posting.get(key) is not None}
+        record.provider_data = source_observation(posting, record.provider_data or {}, description)
     if created or changed or job.facts is None or compensation_changed:
         if compensation is None and job.company_id and not primary_source:
             primary = db.scalar(select(JobSource).where(
@@ -201,6 +204,8 @@ def sync_company(db: Session, company: Company, client: httpx.Client, now: datet
     company.first_synced_at = company.first_synced_at or now
     company.last_synced_at = now
     company.consecutive_failures = 0
+    db.flush()
+    refresh_signals(db, company, now)
     return stats
 
 

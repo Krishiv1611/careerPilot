@@ -5,7 +5,7 @@ import { apiErrorMessage } from '../../app/api-errors.js';
 import { Button, DropdownMenu, IconButton, InlineNotice, Section, Sheet, toast } from '../../components/ui/index.js';
 import { createApplication } from '../../services/api.js';
 import { FitPanel } from './FitPanel.jsx';
-import { PostingChecklist } from './PostingChecklist.jsx';
+import { PostingFacts } from './PostingFacts.jsx';
 import { JobFacts } from './JobFacts.jsx';
 
 export function JobSheet({ job, saved, busy, update, onClose, onPrevious, onNext }) {
@@ -59,7 +59,7 @@ export function JobSheet({ job, saved, busy, update, onClose, onPrevious, onNext
           <Button asChild variant="secondary"><Link to={`/profile/tailor?job=${encodeURIComponent(job.id)}`}>Tailor resume</Link></Button>
         </div>
         <FitPanel job={job} />
-        <PostingChecklist checks={job.job_health?.checks} />
+        <PostingFacts job={job} />
         <Section title="Description">
           {job.description ? <p className="max-w-prose whitespace-pre-wrap break-words text-body-lg text-fg">{job.description}</p>
             : <p className="text-callout text-fg-secondary">This result has no saved description.</p>}

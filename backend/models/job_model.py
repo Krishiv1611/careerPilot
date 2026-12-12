@@ -38,6 +38,8 @@ class Job(Base):
     is_remote = Column(Boolean)
     posted_at = Column(DateTime(timezone=True))
     facts = Column(JSON)
+    signals = Column(JSON)
+    reopened_at = Column(JSON)
 
     # Relationship (job → applications)
     applications = relationship("Application", back_populates="job")

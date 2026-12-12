@@ -41,6 +41,7 @@ class JobResponseModel(BaseModel):
     user_state: str | None = None
     job_health: dict[str, Any] | None = None
     facts: dict[str, Any] | None = None
+    signals: dict[str, Any] | None = None
     posted_at: datetime | None = None
     first_seen_at: datetime | None = None
     last_seen_at: datetime | None = None

@@ -29,7 +29,7 @@ def load(name):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
-class IngestionTests(TestCase):
+class IngestionFixture:
     def setUp(self):
         self.engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(self.engine)
@@ -54,6 +54,8 @@ class IngestionTests(TestCase):
         self.db.commit()
         return stats
 
+
+class IngestionTests(IngestionFixture, TestCase):
     def test_new_posting_inserted_with_first_seen(self):
         self.assertEqual(self.sync([self.posting]), {"seen": 1, "new": 1, "updated": 0, "closed": 0})
         job = self.db.scalars(select(Job)).one()

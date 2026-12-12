@@ -207,6 +207,7 @@ def _job_response(job, user_state):
         "user_state": user_state,
         "job_health": get_posting_checks(job),
         "facts": job.facts,
+        "signals": job.signals,
         "posted_at": job.posted_at,
         "first_seen_at": job.first_seen_at,
         "last_seen_at": job.last_seen_at,
