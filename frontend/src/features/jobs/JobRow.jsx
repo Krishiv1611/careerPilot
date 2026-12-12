@@ -1,6 +1,7 @@
 import { Bookmark, BookmarkCheck } from 'lucide-react';
 import { Badge, IconButton } from '../../components/ui/index.js';
 import { relativeDate } from '../../lib/dates.js';
+import { JobFacts } from './JobFacts.jsx';
 
 function jobSource(job) {
   if (job.verification_status === 'verified_ats') return 'Employer site';
@@ -27,6 +28,7 @@ export function JobRow({ job, saved, onOpen, onSave, busy, buttonRef }) {
           <span className="text-callout font-medium text-fg">{job.title}</span>
           <span className="break-words text-footnote text-fg-tertiary">{details.join(' · ')}</span>
           {shownDate && <span className="text-caption text-fg-tertiary">Posted {shownDate}</span>}
+          <JobFacts job={job} />
         </span>
         <span className="flex flex-wrap items-center gap-2 text-footnote text-fg-tertiary">
           {jobSource(job)}

@@ -115,6 +115,6 @@ class UsageTests(TestCase):
         self.h.login_as(self.user)
         with patch.dict(os.environ, {"SEARCH_HOURLY_QUOTA": "1"}):
             usage.record(self.h.db, user_id=self.user.id, provider="search", feature="discovery")
-            response = self.h.client.post("/discovery/search", json={"query": "python developer"})
+            response = self.h.client.post("/discovery/search?widen=true", json={"query": "python developer"})
         self.assertEqual(429, response.status_code)
         self.assertIn("Retry-After", response.headers)

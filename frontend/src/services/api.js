@@ -74,6 +74,8 @@ export const discoverJobs = async (search, signal) => {
     return response.data;
 };
 
+export const getFeed = async (days = 7) => (await api.get('/feed', { params: { days } })).data;
+
 export const getAllApplications = async () => {
     const response = await api.get('/applications/all');
     return response.data;

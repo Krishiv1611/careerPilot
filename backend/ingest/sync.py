@@ -49,7 +49,8 @@ def _find_job(db, posting, name, board, identity):
                      .order_by(Job.closed_at.is_not(None), Job.first_seen_at, Job.id).limit(1))
 
 
-def merge_posting(db: Session, posting: dict, *, company: str, source: str, now: datetime, board: Company | None = None):
+def merge_posting(db: Session, posting: dict, *, company: str, source: str, now: datetime,
+                  board: Company | None = None, existing_job: Job | None = None):
     """Upsert one canonical job and its source inside the caller's index transaction."""
     title = posting["title"].strip()
     location = posting.get("location")
@@ -61,7 +62,9 @@ def merge_posting(db: Session, posting: dict, *, company: str, source: str, now:
         existing_source = db.scalar(select(JobSource).where(
             JobSource.company_id == board.id, JobSource.provider_job_id == posting_id,
         ))
-    job = db.get(Job, existing_source.job_id) if existing_source else _find_job(db, posting, company, board, identity)
+    job = existing_job
+    if job is None:
+        job = db.get(Job, existing_source.job_id) if existing_source else _find_job(db, posting, company, board, identity)
     created = job is None
     description = posting.get("description") or ""
     posted = _timestamp(posting.get("posted_timestamp") or posting.get("posted_at"))
@@ -73,7 +76,9 @@ def merge_posting(db: Session, posting: dict, *, company: str, source: str, now:
         job.company_id == board.id and job.provider_job_id == posting_id
     ))
     changed = False
-    if description and description != job.description and (existing_source and primary_source or len(description) > len(job.description or "")):
+    if (board or not job.provider) and description and description != job.description and (
+        existing_source and primary_source or len(description) > len(job.description or "")
+    ):
         job.description = description
         changed = True
     if created or primary_source:
@@ -98,11 +103,12 @@ def merge_posting(db: Session, posting: dict, *, company: str, source: str, now:
             job.verification_status = "verified_ats"
         elif created:
             job.source = source
-    job.first_seen_at = job.first_seen_at or now
-    job.last_seen_at = now
+    if board or not job.provider:
+        job.first_seen_at = job.first_seen_at or now
+        job.last_seen_at = now
+        job.fetched_at = now
     if board:
         job.closed_at = None
-    job.fetched_at = now
     db.flush()
     record = existing_source or db.scalar(select(JobSource).where(
         JobSource.job_id == job.id, JobSource.source == source, JobSource.url == url,

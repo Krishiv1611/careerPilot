@@ -40,6 +40,11 @@ class JobResponseModel(BaseModel):
     fetched_at: datetime | None = None
     user_state: str | None = None
     job_health: dict[str, Any] | None = None
+    facts: dict[str, Any] | None = None
+    posted_at: datetime | None = None
+    first_seen_at: datetime | None = None
+    last_seen_at: datetime | None = None
+    closed_at: datetime | None = None
 
 
 class ApplicationCreateModel(BaseModel):

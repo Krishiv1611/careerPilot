@@ -9,6 +9,7 @@ export function TargetsForm({ profile, onSave }) {
   const [form, setForm] = useState(() => ({
     graduation_year: profile.graduation_year ?? '',
     degree: profile.degree ?? '',
+    country: profile.country ?? '',
     target_roles: asText(profile.target_roles),
     preferred_locations: asText(profile.preferred_locations),
     employment_types: asText(profile.employment_types),
@@ -25,7 +26,7 @@ export function TargetsForm({ profile, onSave }) {
     event.preventDefault();
     const year = form.graduation_year === '' ? null : Number(form.graduation_year);
     const values = {
-      graduation_year: year, degree: form.degree.trim() || null,
+      graduation_year: year, degree: form.degree.trim() || null, country: form.country.trim() || null,
       target_roles: asList(form.target_roles), preferred_locations: asList(form.preferred_locations),
       employment_types: asList(form.employment_types),
     };
@@ -55,6 +56,7 @@ export function TargetsForm({ profile, onSave }) {
         <Field label="Degree"><Input maxLength={120} {...bind('degree')} /></Field>
         <Field label="Graduation year" error={errors.graduation_year}><Input type="number" inputMode="numeric" min={2015} max={2035} {...bind('graduation_year')} /></Field>
       </div>
+      <Field label="Country where you can work" hint="Used to compare work authorization requirements."><Input maxLength={120} {...bind('country')} /></Field>
       <Field label="Target roles" hint="Separate entries with commas." error={errors.target_roles}><Textarea rows={2} {...bind('target_roles')} /></Field>
       <Field label="Preferred locations" error={errors.preferred_locations}><Input {...bind('preferred_locations')} /></Field>
       <Field label="Employment types" error={errors.employment_types}><Input placeholder="Internship, full-time" {...bind('employment_types')} /></Field>

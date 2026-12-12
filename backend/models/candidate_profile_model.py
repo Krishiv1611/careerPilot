@@ -14,6 +14,7 @@ class CandidateProfile(Base):
     preferred_locations = Column(JSON, nullable=False, default=list, server_default="[]")
     graduation_year = Column(Integer, nullable=True)
     degree = Column(String, nullable=True)
+    country = Column(String(120))
     employment_types = Column(JSON, nullable=False, default=list)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

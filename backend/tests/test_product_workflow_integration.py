@@ -264,7 +264,7 @@ class ProductWorkflowIntegrationTests(TestCase):
                 "warnings": [],
             },
         ):
-            discovery_response = self.client.post("/discovery/search", json={
+            discovery_response = self.client.post("/discovery/search?widen=true", json={
                 "query": "python graduate",
                 "location": "Bengaluru",
                 "employment_type": "Full-time",

@@ -6,6 +6,7 @@ import { Button, DropdownMenu, IconButton, InlineNotice, Section, Sheet, toast }
 import { createApplication } from '../../services/api.js';
 import { FitPanel } from './FitPanel.jsx';
 import { PostingChecklist } from './PostingChecklist.jsx';
+import { JobFacts } from './JobFacts.jsx';
 
 export function JobSheet({ job, saved, busy, update, onClose, onPrevious, onNext }) {
   const [tracking, setTracking] = useState(false);
@@ -35,6 +36,7 @@ export function JobSheet({ job, saved, busy, update, onClose, onPrevious, onNext
   return (
     <Sheet open size="lg" title={job.title} description={[job.company, job.location].filter(Boolean).join(' · ')} onOpenChange={(open) => { if (!open) onClose(); }}>
       <div className="grid gap-8" onKeyDown={shortcut}>
+        <JobFacts job={job} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
             <IconButton label={saved ? 'Unsave job' : 'Save job'} icon={saved ? BookmarkCheck : Bookmark} disabled={busy} variant="secondary" onClick={() => update(job, saved ? 'unsave' : 'save')} />

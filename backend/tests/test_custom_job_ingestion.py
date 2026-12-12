@@ -128,7 +128,7 @@ class CustomJobEndpointTests(TestCase):
         }
         with patch("routers.discovery_router.run_job_search") as search:
             search.return_value = {"jobs": [provider_job], "warnings": []}
-            response = self.client.post("/discovery/search", json={"query": "API engineer"})
+            response = self.client.post("/discovery/search?widen=true", json={"query": "API engineer"})
         self.assertEqual(200, response.status_code, response.text)
         self.assertNotEqual(manual_job["id"], response.json()["jobs"][0]["id"])
         self.current_user = self.student

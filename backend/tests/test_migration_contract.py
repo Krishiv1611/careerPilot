@@ -10,7 +10,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import MetaData, Table, create_engine, select
+from sqlalchemy import MetaData, Table, create_engine, select, text
 from sqlalchemy.engine import make_url
 
 
@@ -67,6 +67,7 @@ class MigrationContractTests(TestCase):
 
     @skipUnless(os.environ.get("CAREERPILOT_VERIFY_POSTGRES") == "1", "requires a migrated PostgreSQL database")
     def test_postgres_schema_matches_models_exactly(self):
+        from migrations.search_index_metadata import include_orm_object
         from models.database import Base
 
         database_url = make_url(os.environ["DATABASE_URL"])
@@ -74,10 +75,23 @@ class MigrationContractTests(TestCase):
         engine = create_engine(database_url)
         try:
             with engine.connect() as connection:
-                context = MigrationContext.configure(connection)
+                context = MigrationContext.configure(connection, opts={"include_object": include_orm_object})
                 expected_heads = ScriptDirectory.from_config(_alembic_config()).get_heads()
                 self.assertCountEqual(context.get_current_heads(), expected_heads)
                 diff = compare_metadata(context, Base.metadata)
+                index_definition = connection.scalar(text(
+                    "SELECT indexdef FROM pg_indexes WHERE tablename='jobs' AND indexname='ix_jobs_search_vector'"
+                ))
+                self.assertIn("USING gin (search_vector)", index_definition)
+                with connection.begin_nested():
+                    connection.execute(text("""
+                        INSERT INTO jobs (id, title, company, description, verification_status)
+                        VALUES ('fts-contract-check', 'Backend Engineer', 'Test', 'Build APIs', 'verified_ats')
+                    """))
+                    self.assertTrue(connection.scalar(text("""
+                        SELECT search_vector @@ plainto_tsquery('english', 'backend engineer')
+                        FROM jobs WHERE id='fts-contract-check'
+                    """)))
         finally:
             engine.dispose()
 

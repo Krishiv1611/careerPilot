@@ -5,6 +5,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from models.database import Base
+from migrations.search_index_metadata import include_orm_object
 import models  # noqa: F401
 
 
@@ -40,7 +41,7 @@ def run_migrations_online():
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(connection=connection, target_metadata=target_metadata, include_object=include_orm_object)
         with context.begin_transaction():
             context.run_migrations()
 

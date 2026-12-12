@@ -10,6 +10,7 @@ import { JobsPage } from './JobsPage.jsx';
 vi.mock('../../services/api.js', () => ({
   getAllJobs: vi.fn(), getSavedJobs: vi.fn(), discoverJobs: vi.fn(), saveJob: vi.fn(), unsaveJob: vi.fn(),
   dismissJob: vi.fn(), addCustomJob: vi.fn(), createApplication: vi.fn(), getFitReport: vi.fn(), computeFitReport: vi.fn(),
+  getFeed: vi.fn(),
 }));
 
 vi.mock('framer-motion', async (importOriginal) => ({ ...await importOriginal(), useReducedMotion: () => true }));
@@ -20,6 +21,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.getAllJobs.mockResolvedValue([]);
   api.getSavedJobs.mockResolvedValue([]);
+  api.getFeed.mockResolvedValue({ items: [] });
   api.discoverJobs.mockResolvedValue({ jobs: [job], warnings: [] });
 });
 afterEach(cleanup);
@@ -87,4 +89,26 @@ it('shows workspace jobs after reloading following a failed search', async () =>
   api.getAllJobs.mockResolvedValueOnce([job]);
   await user.click(reload);
   expect(await screen.findByRole('button', { name: 'Backend Intern' })).not.toBeNull();
+});
+
+it('shows salary evidence and eligibility from a fresh posting', async () => {
+  api.getFeed.mockResolvedValue({ items: [{
+    job, facts: { salary: { min: 600000, max: 900000, currency: 'INR', period: 'year' } },
+    eligibility: { status: 'eligible', reasons: ['Eligible: 2026 batch'] },
+  }] });
+  mount();
+  expect(await screen.findByRole('heading', { name: 'Fresh for you' })).not.toBeNull();
+  expect(await screen.findByText('₹6–9 LPA')).not.toBeNull();
+  expect(screen.getByText('Eligible: 2026 batch')).not.toBeNull();
+});
+
+it('shows the reason an indexed search result is ineligible in its sheet', async () => {
+  const user = userEvent.setup();
+  api.getAllJobs.mockResolvedValue([{ ...job, eligibility: {
+    status: 'ineligible', reasons: ['Requires work authorization in United States'],
+  } }]);
+  mount();
+  await user.click(await screen.findByRole('button', { name: 'Backend Intern' }));
+  const sheet = await screen.findByRole('dialog', { name: 'Backend Intern' });
+  expect(sheet.textContent).toMatch(/Requires work authorization in United States/);
 });

@@ -206,4 +206,9 @@ def _job_response(job, user_state):
         "fetched_at": job.fetched_at,
         "user_state": user_state,
         "job_health": get_posting_checks(job),
+        "facts": job.facts,
+        "posted_at": job.posted_at,
+        "first_seen_at": job.first_seen_at,
+        "last_seen_at": job.last_seen_at,
+        "closed_at": job.closed_at,
     }

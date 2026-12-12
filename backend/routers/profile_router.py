@@ -30,6 +30,7 @@ class ProfileUpdate(BaseModel):
     employment_types: list[ProfileValue] = Field(default_factory=list, max_length=10)
     graduation_year: int | None = Field(default=None, ge=2015, le=2035)
     degree: ProfileValue | None = None
+    country: ProfileValue | None = None
 
 
 @router.get("")

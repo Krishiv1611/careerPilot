@@ -9,7 +9,11 @@ export function SearchBar({ onSearch, searching }) {
 
   function submit(event) {
     event.preventDefault();
-    if (role.trim()) onSearch({ query: role.trim(), location: location.trim() || null, employment_type: type || null });
+    const widen = event.nativeEvent.submitter?.value === 'widen';
+    if (role.trim()) onSearch({
+      query: role.trim(), location: location.trim() || null, employment_type: type || null,
+      ...(widen && { widen }),
+    });
   }
 
   return (
@@ -29,7 +33,10 @@ export function SearchBar({ onSearch, searching }) {
           <option value="contract">Contract</option>
         </Select>
       </Field>
-      <Button type="submit" disabled={!role.trim()} aria-busy={searching || undefined}>{searching ? 'Searching…' : 'Search'}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={!role.trim()} aria-busy={searching || undefined}>{searching ? 'Searching…' : 'Search'}</Button>
+        <Button type="submit" value="widen" variant="secondary" disabled={!role.trim()}>Widen search</Button>
+      </div>
     </form>
   );
 }
