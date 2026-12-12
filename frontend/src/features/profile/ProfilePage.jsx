@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { apiErrorMessage } from '../../app/api-errors.js';
 import { Button, EmptyState, FileDrop, InlineNotice, PageHeader, Section, Skeleton } from '../../components/ui/index.js';
 import { useResource } from '../../lib/useResource.js';
@@ -15,6 +15,16 @@ export function ProfilePage() {
   const profile = useResource(getCandidateProfile);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState(null);
+  const { hash } = useLocation();
+  const scrolled = useRef(false);
+  const settled = !resumes.loading && !profile.loading;
+
+  // Sections above Growth change height as they load, so jump to #growth only once they have.
+  useEffect(() => {
+    if (hash !== '#growth' || !settled || scrolled.current) return;
+    scrolled.current = true;
+    document.getElementById('growth')?.scrollIntoView?.({ block: 'start' });
+  }, [hash, settled]);
 
   async function upload(file) {
     setUploading(true);

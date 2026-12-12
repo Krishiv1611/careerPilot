@@ -6,7 +6,7 @@ import { WorkspaceIcon } from './Sidebar.jsx';
 export function MobileTabBar() {
   return (
     <nav aria-label="Mobile workspace" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-      {primaryNavigation.map(({ id, label, path }) => (
+      {primaryNavigation.map(({ id, label, shortLabel, path }) => (
         <NavLink
           to={path}
           key={id}
@@ -16,7 +16,7 @@ export function MobileTabBar() {
           )}
         >
           <WorkspaceIcon id={id} size="md" />
-          <span className="max-w-full truncate">{label}</span>
+          <span className="max-w-full truncate">{shortLabel ?? label}</span>
         </NavLink>
       ))}
     </nav>
