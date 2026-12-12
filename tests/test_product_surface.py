@@ -30,7 +30,8 @@ class StudentProductSurfaceTests(unittest.TestCase):
             "backend/models/schemas.py",
             "backend/models/user_model.py",
             "frontend/src/App.jsx",
-            "frontend/src/components/layout/Navbar.jsx",
+            "frontend/src/app/navigation.js",
+            "frontend/src/components/shell/Sidebar.jsx",
         ]
 
         banned_markers = (
