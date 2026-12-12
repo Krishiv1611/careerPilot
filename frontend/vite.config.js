@@ -10,6 +10,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.jsx'],
+    // jsdom startup is CPU-heavy; one worker per core starves timers and trips the 5 s test timeout.
+    maxWorkers: 4,
   },
   build: {
     rollupOptions: {
