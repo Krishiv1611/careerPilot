@@ -12,6 +12,7 @@ import { useAuth } from './context/auth-context.js';
 import { applyTheme, getThemePreference, subscribeThemePreference } from './app/theme.js';
 import { PageTransition } from './motion/PageTransition.jsx';
 import NotFound from './pages/NotFound.jsx';
+import { GrowthRedirect } from './features/growth/GrowthRedirect.jsx';
 import { OnboardingGate } from './features/onboarding/OnboardingGate.jsx';
 
 const Landing = lazy(() => import('./features/landing/LandingPage.jsx').then(({ LandingPage }) => ({ default: LandingPage })));
@@ -25,7 +26,6 @@ const Jobs = lazy(() => import('./features/jobs/JobsPage.jsx').then(({ JobsPage 
 const Profile = lazy(() => import('./features/profile/ProfilePage.jsx').then(({ ProfilePage }) => ({ default: ProfilePage })));
 const Studio = lazy(() => import('./features/studio/StudioPage.jsx').then(({ StudioPage }) => ({ default: StudioPage })));
 const Applications = lazy(() => import('./features/applications/ApplicationsPage.jsx').then(({ ApplicationsPage }) => ({ default: ApplicationsPage })));
-const Growth = lazy(() => import('./features/growth/GrowthPage.jsx').then(({ GrowthPage }) => ({ default: GrowthPage })));
 const Settings = lazy(() => import('./features/settings/SettingsPage.jsx').then(({ SettingsPage }) => ({ default: SettingsPage })));
 const Capture = lazy(() => import('./features/capture/CapturePage.jsx').then(({ CapturePage }) => ({ default: CapturePage })));
 const Onboarding = lazy(() => import('./features/onboarding/OnboardingPage.jsx').then(({ OnboardingPage }) => ({ default: OnboardingPage })));
@@ -83,11 +83,11 @@ function AppContent() {
             <Route path="/profile" element={<Profile />} />
             <Route path="/profile/tailor" element={<Studio />} />
             <Route path="/applications" element={<Applications />} />
-            <Route path="/growth" element={<Growth />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/capture" element={<Capture />} />
             <Route path="/review" element={<Review />} />
           </Route>
+          <Route path="/growth" element={<GrowthRedirect />} />
           <Route path="/upload" element={<Navigate replace to="/profile" />} />
           <Route path="/add-job" element={<Navigate replace to="/jobs" />} />
           <Route path="/analyze-jd" element={<Navigate replace to="/profile" />} />

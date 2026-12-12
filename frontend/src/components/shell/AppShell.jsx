@@ -1,4 +1,5 @@
 import { Outlet, useLocation } from 'react-router-dom';
+import { CommandPalette } from '../../features/palette/CommandPalette.jsx';
 import { PageTransition } from '../../motion/PageTransition.jsx';
 import { MobileTabBar } from './MobileTabBar.jsx';
 import { Sidebar } from './Sidebar.jsx';
@@ -18,6 +19,7 @@ export function AppShell({ children }) {
         </main>
       </div>
       <MobileTabBar />
+      <CommandPalette />
     </div>
   );
 }

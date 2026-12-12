@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { apiErrorMessage } from '../../app/api-errors.js';
 import { Button, EmptyState, FileDrop, InlineNotice, PageHeader, Section, Skeleton } from '../../components/ui/index.js';
 import { useResource } from '../../lib/useResource.js';
+import { GrowthSection } from '../growth/GrowthSection.jsx';
 import { deleteResume, getAllResumes, getCandidateProfile, updateCandidateProfile, uploadResume } from '../../services/api.js';
 import { ResumeList } from './ResumeList.jsx';
 import { SkillsList } from './SkillsList.jsx';
@@ -39,7 +40,7 @@ export function ProfilePage() {
   return (
     <div className="mx-auto grid max-w-reading gap-12">
       <PageHeader
-        title="Resume & profile"
+        title="Profile & Proof"
         actions={<Button asChild><Link to="/profile/tailor">Tailor for a job</Link></Button>}
       />
       <Section title="Resumes">
@@ -59,6 +60,7 @@ export function ProfilePage() {
         {profile.loading && <Skeleton />}
         {profile.data && <TargetsForm profile={profile.data} onSave={updateCandidateProfile} />}
       </Section>
+      <GrowthSection />
     </div>
   );
 }

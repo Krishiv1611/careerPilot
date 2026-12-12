@@ -6,7 +6,7 @@ import { WorkspaceIcon } from './Sidebar.jsx';
 export function MobileTabBar() {
   return (
     <nav aria-label="Mobile workspace" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-      {primaryNavigation.filter(({ id }) => id !== 'settings').map(({ id, label, path }) => (
+      {primaryNavigation.map(({ id, label, path }) => (
         <NavLink
           to={path}
           key={id}

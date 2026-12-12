@@ -11,8 +11,7 @@ test('student navigation exposes only the approved product destinations', () => 
       { label: 'Today', path: '/dashboard' },
       { label: 'Jobs', path: '/jobs' },
       { label: 'Applications', path: '/applications' },
-      { label: 'Resume', path: '/profile' },
-      { label: 'Growth', path: '/growth' },
+      { label: 'Profile & Proof', path: '/profile' },
       { label: 'Settings', path: '/settings' },
     ],
   );

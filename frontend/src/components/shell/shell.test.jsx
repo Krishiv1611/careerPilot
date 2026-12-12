@@ -69,3 +69,12 @@ it('follows a changing system theme until the subscription is released', () => {
   release();
   expect(media.removeEventListener).toHaveBeenCalledWith('change', listener);
 });
+
+it('opens the command palette from the topbar search trigger', async () => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+  Element.prototype.scrollIntoView ??= function scrollIntoView() {};
+  const user = userEvent.setup();
+  shell(<AppShell>Job search</AppShell>);
+  await user.click(screen.getAllByRole('button', { name: /^Search/ })[0]);
+  expect(await screen.findByRole('dialog', { name: 'Command palette' })).not.toBeNull();
+});

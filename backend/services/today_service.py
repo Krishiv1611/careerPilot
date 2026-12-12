@@ -79,7 +79,7 @@ def _fallbacks(active, queue, resume_count, job_count, draft_version_count):
                     "Find jobs", "/jobs")
     elif not queue and not draft_version_count and not planned:
         yield _item("growth", "Build stronger evidence",
-                    "Use recurring job gaps to choose one small project or proof.", "Open Growth", "/growth")
+                    "Use recurring job gaps to choose one small project or proof.", "Open Growth", "/profile#growth")
 
 
 def _item(kind, title, reason, label, href):

@@ -23,7 +23,7 @@ export function JobsPage() {
   const [tab, setTab] = useState(query.get('view') === 'saved' ? 'saved' : 'results');
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(() => query.get('add') === '1');
   const [busy, setBusy] = useState(new Set());
   const work = useRef(new Set());
   const searchWorkspace = workspace.search;

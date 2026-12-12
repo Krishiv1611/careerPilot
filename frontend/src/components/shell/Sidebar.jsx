@@ -1,5 +1,5 @@
 import { m, useReducedMotion } from 'framer-motion';
-import { BriefcaseBusiness, ChartNoAxesColumnIncreasing, FileText, House, LogOut, Search, Settings } from 'lucide-react';
+import { BriefcaseBusiness, FileText, House, LogOut, Search, Settings } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { primaryNavigation } from '../../app/navigation.js';
 import { useAuth } from '../../context/auth-context.js';
@@ -9,8 +9,7 @@ import { Avatar, Icon, IconButton } from '../ui/index.js';
 import { Wordmark } from './Wordmark.jsx';
 
 const icons = {
-  today: House, jobs: Search, applications: BriefcaseBusiness, profile: FileText,
-  growth: ChartNoAxesColumnIncreasing, settings: Settings,
+  today: House, jobs: Search, applications: BriefcaseBusiness, profile: FileText, settings: Settings,
 };
 const Indicator = m.span;
 

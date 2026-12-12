@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MotionProvider } from '../../motion/index.js';
 import { getGrowthPlan, getSkillBlueprint } from '../../services/api.js';
-import { GrowthPage } from './GrowthPage.jsx';
+import { GrowthSection } from './GrowthSection.jsx';
 
 vi.mock('../../services/api.js', () => ({
   getGrowthPlan: vi.fn(), refreshGrowthPlan: vi.fn(), getSkillBlueprint: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock('framer-motion', async (importOriginal) => ({ ...await importOriginal(),
 afterEach(cleanup);
 
 function mount(route = '/growth') {
-  render(<MemoryRouter initialEntries={[route]}><MotionProvider><GrowthPage /></MotionProvider></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[route]}><MotionProvider><GrowthSection /></MotionProvider></MemoryRouter>);
 }
 
 it('shows a factual priority without a blueprint action when none is available', async () => {
