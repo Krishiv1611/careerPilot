@@ -32,8 +32,10 @@ from models.database import Base, get_db
 from models.github_evidence_model import GitHubEvidence
 from models.growth_priority_model import GrowthPriority
 from models.job_model import Job
+from models.notification_model import Notification
 from models.resume_model import Resume
 from models.resume_version_model import ResumeVersion
+from models.saved_search_model import SavedSearch
 from models.user_job_model import UserJob
 from models.user_model import User
 from services.user_job_service import MANUAL_JOB_SOURCE
@@ -96,7 +98,10 @@ def seed_owned_resources(h: ApiHarness, owner: User) -> dict[str, str]:
                               repository="owner/repo", evidence={"lines": []})
     priority = GrowthPriority(id=str(uuid4()), user_id=owner.id, skill="docker",
                               next_action="Ship a container", completion_rule="Repo has Dockerfile")
-    h.db.add_all([application, evidence, priority])
+    notification = Notification(id=str(uuid4()), user_id=owner.id, kind="weekly_review", title="Review",
+                                body="", link="/review", dedupe_key=uuid4().hex)
+    saved_search = SavedSearch(id=str(uuid4()), user_id=owner.id, query={"role": "Developer"})
+    h.db.add_all([application, evidence, priority, notification, saved_search])
     h.db.commit()
     return {
         "job": job.id,
@@ -105,6 +110,8 @@ def seed_owned_resources(h: ApiHarness, owner: User) -> dict[str, str]:
         "application": application.id,
         "evidence": evidence.id,
         "priority": priority.id,
+        "notification": notification.id,
+        "saved_search": saved_search.id,
     }
 
 
@@ -128,4 +135,6 @@ IDOR_MATRIX: list[tuple[str, str, str, dict | None]] = [
     ("post", "/resume-studio/versions/{id}/draft", "version", {"content": "x"}),
     ("post", "/resume-studio/versions/{id}/review", "version", {"decisions": []}),
     ("get", "/resume-studio/versions/{id}/download", "version", None),
+    ("post", "/notifications/{id}/read", "notification", None),
+    ("delete", "/saved-searches/{id}", "saved_search", None),
 ]

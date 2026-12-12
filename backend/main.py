@@ -24,6 +24,7 @@ from routers.github_router import router as github_router
 from routers.growth_router import router as growth_router
 from routers.job_router import router as job_router
 from routers.match_router import router as match_router
+from routers.notification_router import router as notification_router
 from routers.outreach_router import router as outreach_router
 from routers.profile_router import router as profile_router
 from routers.resume_router import router as resume_router
@@ -58,6 +59,7 @@ app.include_router(discovery_router)
 app.include_router(feed_router)
 app.include_router(job_router)
 app.include_router(match_router)
+app.include_router(notification_router)
 app.include_router(resume_studio_router)
 app.include_router(github_router)
 app.include_router(application_router)

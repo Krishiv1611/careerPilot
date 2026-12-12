@@ -18,7 +18,7 @@ from services.search_matching import location_matches, role_family_allows, title
 
 
 def search_index(db, q: SearchQuery, *, posted_within_days=None, include_closed=False, limit=50, offset=0,
-                 locations=None, employment_types=None) -> list[Job]:
+                 locations=None, employment_types=None, first_seen_since=None) -> list[Job]:
     if limit <= 0:
         return []
     query = select(Job).where(Job.provider.is_not(None))
@@ -26,6 +26,8 @@ def search_index(db, q: SearchQuery, *, posted_within_days=None, include_closed=
         query = query.where(Job.closed_at.is_(None))
     if posted_within_days is not None:
         query = query.where(Job.posted_at >= datetime.now(UTC) - timedelta(days=posted_within_days))
+    if first_seen_since is not None:
+        query = query.where(Job.first_seen_at >= first_seen_since)
     requested_types = employment_types or [q.get("employment_type")]
     type_keys = [re.sub(r"[^a-z]", "", value.casefold()) for value in requested_types if value]
     if type_keys:

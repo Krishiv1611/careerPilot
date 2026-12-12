@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiErrorMessage } from '../../app/api-errors.js';
 import {
   addCustomJob, discoverJobs, dismissJob, getAllJobs, getSavedJobs, saveJob, unsaveJob,
@@ -31,7 +31,7 @@ export function useJobs() {
 
   useEffect(() => () => active.current?.abort(), []);
 
-  async function search(query) {
+  const search = useCallback(async (query) => {
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
@@ -50,7 +50,7 @@ export function useJobs() {
     } finally {
       if (active.current === controller && !controller.signal.aborted) setSearching(false);
     }
-  }
+  }, []);
 
   async function update(job, action) {
     const change = { save: saveJob, unsave: unsaveJob, dismiss: dismissJob }[action];

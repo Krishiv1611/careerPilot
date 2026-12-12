@@ -192,14 +192,17 @@ These are local verification results from the implementation branches.
 
 | Metric | Verified result | How to reproduce |
 | --- | --- | --- |
-| Backend test suite | 381 passed on SQLite, with 2 PostgreSQL-only checks run separately | Run the backend suite above, then run the migration and worker tests with `CAREERPILOT_VERIFY_POSTGRES=1` against a disposable PostgreSQL 16 database. |
-| Frontend test suite | 99 tests passed at `18e6b8b` | Run `npm test` in `frontend`. |
+| Backend test suite | 413 passed on SQLite through Plan 3 Task 6, with 2 PostgreSQL-only checks run separately | Run the backend suite above, then run the migration and worker tests with `CAREERPILOT_VERIFY_POSTGRES=1` against a disposable PostgreSQL 16 database. |
+| Frontend test suite | 102 tests passed through Plan 3 Task 6 | Run `npm test` in `frontend`. |
 | Browser coverage | 14 routes across 5 viewport, theme, and motion configurations, plus 2 interaction checks | See the [72 Edge captures](docs/superpowers/council/screens/2026-12-09/). |
 | Production CSS | 11.68 kB → 7.99 kB gzipped, a 31.6% decrease | Compare `npm run build` output at the Task 1 baseline `3ea65a8` and Plan 2 completion `18e6b8b`. |
 | Queue recovery | 5 attempts with 2, 4, 8, and 16 minute retry delays. A two-session PostgreSQL 16 test verified that one worker can claim the next job while the first holds a lock. | Run `python -m unittest discover -s backend/tests -p test_worker_queue.py` against the same isolated database. |
 | Employer index coverage | 5 public ATS adapters exercised by fixtures. A live probe on Dec 12, 2026 returned valid feeds for 281 of 300 candidates. The seed includes 17 boards selected for India coverage. | Run `python -m scripts.seed_companies --verify --dry-run` from `backend` to repeat the probe. [Internship listings source](https://github.com/SimplifyJobs/Summer2027-Internships) |
 
-Resume example: “Built a PostgreSQL background queue with locked-row skipping, idempotent scheduling, and bounded retries. Validated it alongside 381 backend tests and a two-session PostgreSQL concurrency check.”
+Resume examples
+
+- “Built a scheduled employer job index with 5 ATS adapters and verified public feeds for 281 of 300 candidate employer boards.”
+- “Built a PostgreSQL background queue with idempotent scheduling and bounded retries. Verified concurrent claims with two database sessions and ran 413 backend tests.”
 
 ## Current safety boundaries
 

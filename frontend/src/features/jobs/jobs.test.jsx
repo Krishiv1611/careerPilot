@@ -10,7 +10,7 @@ import { JobsPage } from './JobsPage.jsx';
 vi.mock('../../services/api.js', () => ({
   getAllJobs: vi.fn(), getSavedJobs: vi.fn(), discoverJobs: vi.fn(), saveJob: vi.fn(), unsaveJob: vi.fn(),
   dismissJob: vi.fn(), addCustomJob: vi.fn(), createApplication: vi.fn(), getFitReport: vi.fn(), computeFitReport: vi.fn(),
-  getFeed: vi.fn(),
+  getFeed: vi.fn(), getSavedSearches: vi.fn(), removeSavedSearch: vi.fn(), saveSearch: vi.fn(),
 }));
 
 vi.mock('framer-motion', async (importOriginal) => ({ ...await importOriginal(), useReducedMotion: () => true }));
@@ -22,6 +22,7 @@ beforeEach(() => {
   api.getAllJobs.mockResolvedValue([]);
   api.getSavedJobs.mockResolvedValue([]);
   api.getFeed.mockResolvedValue({ items: [] });
+  api.getSavedSearches.mockResolvedValue({ items: [] });
   api.discoverJobs.mockResolvedValue({ jobs: [job], warnings: [] });
 });
 afterEach(cleanup);

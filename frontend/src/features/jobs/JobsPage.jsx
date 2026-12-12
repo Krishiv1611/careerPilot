@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ListFilter, Search } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { apiErrorMessage } from '../../app/api-errors.js';
 import { Button, DropdownMenu, EmptyState, InlineNotice, LayoutTabs, PageHeader, Section, Skeleton, toast } from '../../components/ui/index.js';
 import { useResource } from '../../lib/useResource.js';
@@ -13,6 +14,11 @@ import { useJobs } from './useJobs.js';
 
 export function JobsPage() {
   const workspace = useJobs();
+  const [query, setQuery] = useSearchParams();
+  const linkedRole = query.get('role') ?? '';
+  const linkedLocation = query.get('location') ?? '';
+  const linkedType = query.get('employment_type') ?? '';
+  const linkedDays = Number(query.get('posted_within_days'));
   const feed = useResource(getFeed);
   const [tab, setTab] = useState('results');
   const [filter, setFilter] = useState('all');
@@ -20,19 +26,34 @@ export function JobsPage() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(new Set());
   const work = useRef(new Set());
+  const searchWorkspace = workspace.search;
+  useEffect(() => {
+    if (!linkedRole) return;
+    setTab('results');
+    searchWorkspace({
+      query: linkedRole, location: linkedLocation || null, employment_type: linkedType || null,
+      ...(linkedDays > 0 && { posted_within_days: linkedDays }),
+    });
+  }, [linkedDays, linkedLocation, linkedRole, linkedType, searchWorkspace]);
   const freshJobs = (feed.data?.items ?? []).map(({ job, facts, eligibility }) => ({ ...job, facts, eligibility }));
   const showFeed = tab === 'results' && !workspace.loadedSearch;
   const freshIds = new Set(showFeed ? freshJobs.map(({ id }) => id) : []);
   const results = workspace.results.filter(({ id }) => !freshIds.has(id));
   const jobs = filterJobsByChecklist(tab === 'saved' ? workspace.saved : results, filter);
   const savedIds = new Set(workspace.saved.map(({ id }) => id));
-  const selectedJob = [...freshJobs, ...workspace.results, ...workspace.saved].find(({ id }) => id === selected);
-  const sequence = freshIds.has(selected) ? freshJobs : jobs;
-  const position = sequence.findIndex(({ id }) => id === selected);
+  const selectedId = selected ?? query.get('job');
+  const selectedJob = [...freshJobs, ...workspace.results, ...workspace.saved].find(({ id }) => id === selectedId);
+  const sequence = freshIds.has(selectedId) ? freshJobs : jobs;
+  const position = sequence.findIndex(({ id }) => id === selectedId);
 
   function search(query) {
     setTab('results');
     workspace.search(query);
+  }
+
+  function closeSheet() {
+    setSelected(null);
+    if (query.has('job')) setQuery((current) => { current.delete('job'); return current; }, { replace: true });
   }
 
   async function update(job, action) {
@@ -63,7 +84,8 @@ export function JobsPage() {
   return (
     <div className="grid min-w-0 gap-6">
       <PageHeader title="Find jobs" actions={<Button variant="secondary" onClick={() => setAdding(true)}>Add a job</Button>} />
-      <SearchBar searching={workspace.searching} onSearch={search} />
+      <SearchBar key={`${linkedRole}|${linkedLocation}|${linkedType}`} searching={workspace.searching} onSearch={search}
+        initialRole={linkedRole} initialLocation={linkedLocation} initialType={linkedType} />
       {workspace.error && <InlineNotice tone="danger" action={<Button variant="secondary" size="sm" onClick={workspace.retry}>Reload workspace</Button>}>{workspace.error}</InlineNotice>}
       {workspace.unavailable && <InlineNotice>Some sources were unavailable. Results from the remaining sources are shown below.</InlineNotice>}
       {showFeed && feed.error && <InlineNotice tone="danger" action={<Button variant="secondary" size="sm" onClick={feed.reload}>Retry feed</Button>}>Could not load fresh postings.</InlineNotice>}
@@ -106,7 +128,7 @@ export function JobsPage() {
       {selectedJob && (
         <JobSheet
           key={selectedJob.id} job={selectedJob} saved={savedIds.has(selectedJob.id)} busy={busy.has(selectedJob.id)}
-          update={update} onClose={() => setSelected(null)}
+          update={update} onClose={closeSheet}
           onPrevious={position > 0 ? () => setSelected(sequence[position - 1].id) : undefined}
           onNext={position >= 0 && position + 1 < sequence.length ? () => setSelected(sequence[position + 1].id) : undefined}
         />

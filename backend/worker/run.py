@@ -76,6 +76,7 @@ def run_once(db: Session, now: datetime) -> int:
 
 
 def main():
+    import ingest.match_saved  # noqa: F401  register workspace notifications
     import ingest.sync  # noqa: F401  register board tasks
 
     logging.basicConfig(level=logging.INFO)

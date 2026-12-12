@@ -75,6 +75,12 @@ export const discoverJobs = async (search, signal) => {
 };
 
 export const getFeed = async (days = 7) => (await api.get('/feed', { params: { days } })).data;
+export const getSavedSearches = async () => (await api.get('/saved-searches')).data;
+export const saveSearch = async (query, alert = true) => (await api.post('/saved-searches', { query, alert })).data;
+export const removeSavedSearch = async (id) => api.delete(`/saved-searches/${encodeURIComponent(id)}`);
+export const getNotifications = async () => (await api.get('/notifications')).data;
+export const markNotificationRead = async (id) => (await api.post(`/notifications/${encodeURIComponent(id)}/read`)).data;
+export const markAllNotificationsRead = async () => (await api.post('/notifications/read-all')).data;
 
 export const getAllApplications = async () => {
     const response = await api.get('/applications/all');
