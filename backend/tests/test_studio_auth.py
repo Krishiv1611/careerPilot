@@ -12,8 +12,8 @@ class StudioAuthTests(TestCase):
 
     def test_application_pack_requires_auth(self):
         response = self.h.client.post(
-            "/resume-studio/application-pack",
-            json={"resume_text": "x", "job_description": "y"},
+            "/applications/missing/pack",
+            json={"screening_questions": []},
         )
         self.assertEqual(401, response.status_code)
 
@@ -24,6 +24,8 @@ class StudioAuthTests(TestCase):
             "/resume-studio/enhance-bullet",
             "/resume-studio/export-pdf-direct",
             "/resume-studio/recruiter-xray",
+            "/resume-studio/application-pack",
+            "/outreach/generate",
         ]:
             with self.subTest(path=path):
                 self.assertEqual(404, self.h.client.post(path, json={}).status_code)
@@ -31,8 +33,8 @@ class StudioAuthTests(TestCase):
     def test_text_limits_enforced(self):
         self.h.login_as(self.h.make_user("a@example.com"))
         response = self.h.client.post(
-            "/resume-studio/application-pack",
-            json={"resume_text": "a" * 50_001, "job_description": "y"},
+            "/applications/missing/pack",
+            json={"screening_questions": ["a" * 1001]},
         )
         self.assertEqual(422, response.status_code)
 

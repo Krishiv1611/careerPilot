@@ -53,8 +53,8 @@ test('marketing copy does not call unverified provider candidates verified', () 
   assert.deepEqual(violations, []);
 });
 
-test('application pack copy describes the template without marketing claims', () => {
+test('application pack offers a manual draft without marketing claims', () => {
   const content = readFileSync(join(sourceRoot, 'features', 'applications', 'PackDialog.jsx'), 'utf8');
   assert.doesNotMatch(content, /truth.guarded|3.paragraph|verified technical skills|high.conversion/i);
-  assert.match(content, /cover letter template/i);
+  assert.match(content, /write it yourself/i);
 });

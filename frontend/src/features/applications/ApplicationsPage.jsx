@@ -3,7 +3,7 @@ import { BriefcaseBusiness } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiErrorMessage } from '../../app/api-errors.js';
 import {
-  AlertDialog, Button, Dialog, EmptyState, InlineNotice, LayoutTabs, List, ListRow, PageHeader, Sheet, Skeleton, toast,
+  AlertDialog, Button, EmptyState, InlineNotice, LayoutTabs, List, ListRow, PageHeader, Sheet, Skeleton, toast,
 } from '../../components/ui/index.js';
 import { downloadBlob } from '../../lib/download.js';
 import { useResource } from '../../lib/useResource.js';
@@ -11,7 +11,6 @@ import { downloadResumeVersion, getApplicationAutopsy } from '../../services/api
 import { ApplicationSheet } from './ApplicationSheet.jsx';
 import { ApplicationsTable } from './ApplicationsTable.jsx';
 import { Board } from './Board.jsx';
-import { OutreachDrafts } from './OutreachDrafts.jsx';
 import { PackDialog } from './PackDialog.jsx';
 import { PracticeTopicsSheet } from './PracticeTopicsSheet.jsx';
 import { useApplications } from './useApplications.js';
@@ -62,11 +61,7 @@ function ApplicationAction({ selection, onClose, remove }) {
   if (type === 'pack') return <PackDialog job={item.job} application={item} onClose={onClose} />;
   if (type === 'practice') return <PracticeTopicsSheet application={item} onClose={onClose} />;
   if (type === 'review') return <ReviewSheet application={item} onClose={onClose} />;
-  if (type === 'outreach') return (
-    <Dialog title="Outreach drafts" description={item.job?.title} open onOpenChange={onOpenChange}>
-      <OutreachDrafts job={item.job} />
-    </Dialog>
-  );
+  if (type === 'outreach') return <PackDialog job={item.job} application={item} onClose={onClose} initialTab="outreach" />;
   if (type === 'delete') return (
     <AlertDialog
       open

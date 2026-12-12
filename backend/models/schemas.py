@@ -74,27 +74,6 @@ class ApplicationResumeLinkModel(BaseModel):
     resume_version_id: str = Field(min_length=1, max_length=64)
 
 
-class ScreeningGuidanceModel(BaseModel):
-    question: str
-    how_to_answer: str
-
-
-class OutreachEmailModel(BaseModel):
-    subject: str
-    body: str
-
-
-class ApplicationPackResponseModel(BaseModel):
-    provenance: Literal["template"]
-    cover_letter_text: str
-    outreach_note_300: str
-    linkedin_connection_note: str
-    alumni_casual_note: str
-    cold_email_pitch: OutreachEmailModel
-    character_count: int
-    screening_guidance: list[ScreeningGuidanceModel]
-
-
 class PracticeTopicModel(BaseModel):
     topic: str
     question: str

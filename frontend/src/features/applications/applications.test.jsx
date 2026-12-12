@@ -13,6 +13,9 @@ vi.mock('../../services/api.js', () => ({
   updateApplicationStatus: vi.fn(),
   updateApplicationDetails: vi.fn(),
   getApplicationPack: vi.fn(),
+  draftApplicationPack: vi.fn(),
+  saveApplicationPack: vi.fn(),
+  exportApplicationPack: vi.fn(),
   getCandidateProfile: vi.fn(async () => ({})),
   getAllResumes: vi.fn(async () => []),
   getResumeVersions: vi.fn(async () => []),
@@ -21,7 +24,6 @@ vi.mock('../../services/api.js', () => ({
   deleteApplication: vi.fn(),
   getApplicationPracticeTopics: vi.fn(),
   getApplicationAutopsy: vi.fn(),
-  generateOutreach: vi.fn(),
 }));
 
 const application = {
@@ -80,14 +82,14 @@ it('offers a single active stage on narrow screens', async () => {
 });
 
 it('opens the details from the list and shows truthful pack provenance', async () => {
-  vi.mocked(getApplicationPack).mockResolvedValue({ provenance: 'template', cover_letter_text: 'Sample cover letter', screening_guidance: [] });
+  vi.mocked(getApplicationPack).mockResolvedValue({ provenance: 'llm:fake-model', cover_letter: 'Sample cover letter', screening: [] });
   const user = userEvent.setup();
   mount();
   await user.click(await screen.findByRole('tab', { name: 'List' }));
   await user.click(await screen.findByRole('button', { name: 'Backend Intern' }));
   const dialog = screen.getByRole('dialog', { name: 'Backend Intern' });
   await user.click(within(dialog).getByRole('button', { name: /application pack/i }));
-  expect(await screen.findByText('Template')).not.toBeNull();
+  expect(await screen.findByText('Drafted by AI')).not.toBeNull();
   expect(screen.getByText('Sample cover letter')).not.toBeNull();
 });
 

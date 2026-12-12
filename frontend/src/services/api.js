@@ -194,9 +194,14 @@ export const downloadResumeVersion = async (versionId) => {
     return response.data;
 };
 
-export const getApplicationPack = async (payload) => {
-    const response = await api.post('/resume-studio/application-pack', payload);
-    return response.data;
+const applicationPackPath = (id) => `/applications/${encodeURIComponent(id)}/pack`;
+export const getApplicationPack = async (id) => (await api.get(applicationPackPath(id))).data;
+export const draftApplicationPack = async (id, questions) =>
+    (await api.post(applicationPackPath(id), { screening_questions: questions })).data;
+export const saveApplicationPack = async (id, draft) => (await api.put(applicationPackPath(id), draft)).data;
+export const exportApplicationPack = async (id, format) => {
+    const response = await api.get(applicationPackPath(id) + '/export', { params: { format }, responseType: 'blob' });
+    return { blob: response.data, disposition: response.headers['content-disposition'] };
 };
 
 export const getGitHubStatus = async () => {
@@ -278,10 +283,6 @@ export const unsaveJob = async (jobId) => {
     return response.data;
 };
 
-export const generateOutreach = async (payload) => {
-    const response = await api.post('/outreach/generate', payload);
-    return response.data;
-};
 
 export const getPlatformAccounts = async (signal) => {
     const response = await api.get('/connectors', { signal });

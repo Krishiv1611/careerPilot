@@ -12,10 +12,8 @@ from models.database import get_db
 from models.job_model import Job
 from models.resume_model import Resume
 from models.resume_version_model import ResumeVersion
-from models.schemas import ApplicationPackResponseModel
 from models.user_model import User
 from services.ats_pdf_service import generate_ats_pdf
-from services.cover_letter_service import generate_tailored_cover_letter
 from services.docx_resume_service import create_tailored_docx
 from services.fit_report_service import compute_fit_report, fit_preview_for_version, fit_report_response
 from services.matching_service import match_resume_to_job
@@ -28,14 +26,6 @@ from utils.auth import get_current_user
 
 
 router = APIRouter(prefix="/resume-studio", tags=["Resume Studio"])
-
-
-class ApplicationPackRequest(BaseModel):
-    candidate_name: str = Field(default="Candidate", max_length=200)
-    resume_text: str = Field(default="", max_length=50_000)
-    job_title: str = Field(default="Software Engineer", max_length=300)
-    company: str = Field(default="Company", max_length=300)
-    job_description: str = Field(default="", max_length=50_000)
 
 
 class ResumeAnalysisRequest(BaseModel):
@@ -65,20 +55,6 @@ class ResumeChangeDecision(BaseModel):
 
 class ResumeReviewRequest(BaseModel):
     decisions: list[ResumeChangeDecision]
-
-
-@router.post("/application-pack", response_model=ApplicationPackResponseModel)
-def get_application_pack(
-    payload: ApplicationPackRequest,
-    current_user: User = Depends(get_current_user),
-):
-    return generate_tailored_cover_letter(
-        candidate_name=payload.candidate_name,
-        resume_text=payload.resume_text,
-        job_title=payload.job_title,
-        company=payload.company,
-        job_description=payload.job_description,
-    )
 
 
 @router.post("/analyze")

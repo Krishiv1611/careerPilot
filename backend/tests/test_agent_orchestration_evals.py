@@ -6,7 +6,6 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_ROOT))
 
 from services.application_autopsy_service import run_application_autopsy
-from services.cover_letter_service import generate_tailored_cover_letter
 from services.interview_stress_test_service import generate_resume_defense_matrix
 from services.job_reality_service import audit_posting
 
@@ -14,72 +13,6 @@ from services.job_reality_service import audit_posting
 class AgentOrchestrationEvalsTests(TestCase):
     """End-to-end system evals across CareerPilot multi-agent orchestration,
     deterministic schema bounds, character limits, and generative coherence."""
-
-    # -------------------------------------------------------------------------
-    # 1. Multi-Channel Outreach Character Limits & Structural Integrity
-    # -------------------------------------------------------------------------
-    def test_multi_channel_outreach_character_constraints_across_payload_extremes(self):
-        """Verify strict character boundaries (<200 for alumni, <300 for outreach/LinkedIn)
-        and complete email pitch structure across varying lengths of candidate and company names."""
-        candidate_names = [
-            "Bo",
-            "Jane Doe",
-            "Alexander Maximillian Montgomery III",
-            "Dr. Bartholomew Quintin Fitzwilliam-Smythe The Fourth, Esq.",
-        ]
-        company_names = [
-            "Co",
-            "Stripe",
-            "International Business Machines Corporation Distributed Systems Division",
-            "Super Massive Ultra Global Enterprise Cloud Infrastructure Solutions Incorporated",
-        ]
-
-        for candidate in candidate_names:
-            for company in company_names:
-                pack = generate_tailored_cover_letter(
-                    candidate_name=candidate,
-                    resume_text="Experienced engineer specializing in Python, FastAPI, Docker, and PostgreSQL.",
-                    job_title="Senior Distributed Systems Engineer",
-                    company=company,
-                    job_description="Seeking distributed systems engineer skilled in Python and Docker.",
-                )
-
-                # 1. LinkedIn connection / Outreach Note strictly < 300 chars
-                self.assertLess(
-                    len(pack["outreach_note_300"]),
-                    300,
-                    f"Outreach note exceeded 300 chars for candidate='{candidate}', company='{company}' (len={len(pack['outreach_note_300'])})",
-                )
-                self.assertLess(
-                    len(pack["linkedin_connection_note"]),
-                    300,
-                    f"LinkedIn note exceeded 300 chars for candidate='{candidate}', company='{company}'",
-                )
-
-                # 2. Alumni Casual Note strictly < 200 chars
-                self.assertLess(
-                    len(pack["alumni_casual_note"]),
-                    200,
-                    f"Alumni note exceeded 200 chars for candidate='{candidate}', company='{company}' (len={len(pack['alumni_casual_note'])})",
-                )
-
-                # 3. Cold Email Pitch structure
-                self.assertIn("cold_email_pitch", pack)
-                pitch = pack["cold_email_pitch"]
-                self.assertIsInstance(pitch, dict)
-                self.assertIn("subject", pitch)
-                self.assertIn("body", pitch)
-                self.assertTrue(len(pitch["subject"].strip()) > 0)
-                self.assertTrue(len(pitch["body"].strip()) > 0)
-                self.assertIn(candidate, pitch["subject"])
-                self.assertEqual(candidate, pitch["body"].strip().splitlines()[-1])
-
-                # 4. Screening answers coherence
-                self.assertIn("screening_guidance", pack)
-                self.assertEqual(len(pack["screening_guidance"]), 3)
-                for qa in pack["screening_guidance"]:
-                    self.assertTrue(len(qa["question"]) > 0)
-                    self.assertTrue(len(qa["how_to_answer"]) > 0)
 
     # -------------------------------------------------------------------------
     # 3. Practice questions link to the actual application inputs

@@ -11,6 +11,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 
 from models.application_model import Application
+from models.application_pack_model import ApplicationPack
 from models.auth_token_model import AuthToken
 from models.candidate_profile_model import CandidateProfile
 from models.github_connection_model import GitHubConnection
@@ -39,6 +40,7 @@ EXPORT_TABLES = [
     ("resume_versions", ResumeVersion),
     ("candidate_profiles", CandidateProfile),
     ("applications", Application),
+    ("application_packs", ApplicationPack),
     ("match_results", MatchResult),
     ("github_connections", GitHubConnection),
     ("platform_accounts", PlatformAccount),
@@ -51,7 +53,7 @@ EXPORT_TABLES = [
 HIDDEN_COLUMNS = {"hashed_password", "stored_filename", "token_version", "token_hash"}
 
 # Children before parents so foreign keys never block a delete.
-DELETE_ORDER = [GitHubEvidence, Application, MatchResult, ResumeVersion, Resume, UserJob,
+DELETE_ORDER = [GitHubEvidence, ApplicationPack, Application, MatchResult, ResumeVersion, Resume, UserJob,
                 GrowthPriority, CandidateProfile, PlatformAccount, GitHubConnection, UsageEvent, AuthToken,
                 SavedSearch, Notification]
 

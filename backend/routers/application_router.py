@@ -1,10 +1,13 @@
 from datetime import datetime, timezone
+from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
 from models.application_model import Application
+from models.application_pack_model import ApplicationPack
 from models.database import get_db
 from models.job_model import Job
 from models.resume_model import Resume
@@ -23,6 +26,8 @@ from services.application_autopsy_service import CLOSED_OUTCOMES, run_applicatio
 from services.application_service import ALLOWED_TRANSITIONS, build_new_application, change_status
 from services.fit_report_service import compute_fit_report, find_fit_report, fit_report_response
 from services.interview_stress_test_service import generate_resume_defense_matrix
+from services.llm_client import LLMUnavailable, ai_unavailable_http
+from services.pack_service import Outreach, build_pack, export_pack, freeze_pack, get_pack, pack_response, save_pack
 from services.user_job_service import find_user_job, set_user_job_state
 from utils.auth import get_current_user
 
@@ -136,6 +141,8 @@ def update_application_status(
     application.status = status_change["status"]
     application.status_source = status_change["status_source"]
     application.timeline = [*(application.timeline or []), status_change["timeline_event"]]
+    if application.status == "Applied" and freeze_pack(db, application):
+        _append_pack_event(application, "pack_frozen")
     if "next_action" in request.model_fields_set:
         application.next_action = request.next_action
     if "notes" in request.model_fields_set:
@@ -199,9 +206,74 @@ def delete_application(
     current_user: User = Depends(get_current_user),
 ):
     application = _get_owned_application(db, application_id, current_user.id)
+    db.query(ApplicationPack).filter(ApplicationPack.application_id == application.id).delete()
     db.delete(application)
     db.commit()
     return {"message": "Application deleted successfully"}
+
+
+class PackRequest(BaseModel):
+    screening_questions: list[Annotated[str, Field(min_length=1, max_length=1000)]] = Field(default_factory=list, max_length=10)
+
+
+class ManualAnswer(BaseModel):
+    question: str = Field(max_length=1000)
+    answer: str = Field(max_length=5000)
+
+
+class ManualPack(BaseModel):
+    cover_letter: str = Field(default="", max_length=30_000)
+    screening: list[ManualAnswer] = Field(default_factory=list, max_length=10)
+    outreach: Outreach = Field(default_factory=Outreach)
+
+
+def _append_pack_event(application, kind):
+    application.timeline = [*(application.timeline or []), {
+        "event": kind, "status": application.status, "source": "user",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }]
+
+
+def _require_pack(db, application):
+    pack = get_pack(db, application)
+    if not pack:
+        raise HTTPException(status_code=404, detail="Application pack not found.")
+    return pack
+
+
+@router.get("/{application_id}/pack")
+def read_pack(application_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+    return pack_response(_require_pack(db, _get_owned_application(db, application_id, user.id)))
+
+
+@router.post("/{application_id}/pack")
+def draft_pack(application_id: str, request: PackRequest, db=Depends(get_db), user=Depends(get_current_user)):
+    application = _get_owned_application(db, application_id, user.id)
+    questions = [question.strip() for question in request.screening_questions if question.strip()]
+    try:
+        pack = build_pack(db, user=user, application=application, screening_questions=questions)
+    except LLMUnavailable as error:
+        raise ai_unavailable_http(error) from error
+    _append_pack_event(application, "pack_built")
+    db.commit()
+    return pack_response(pack)
+
+
+@router.put("/{application_id}/pack")
+def write_pack(application_id: str, request: ManualPack, db=Depends(get_db), user=Depends(get_current_user)):
+    application = _get_owned_application(db, application_id, user.id, lock=True)
+    pack = save_pack(db, application, request.cover_letter,
+                     [item.model_dump() for item in request.screening], request.outreach.model_dump())
+    _append_pack_event(application, "pack_built")
+    db.commit()
+    return pack_response(pack)
+
+
+@router.get("/{application_id}/pack/export")
+def download_pack(application_id: str, format: Literal["pdf", "zip"] = "zip", db=Depends(get_db), user=Depends(get_current_user)):
+    pack = _require_pack(db, _get_owned_application(db, application_id, user.id))
+    content, media_type, filename = export_pack(pack, format)
+    return Response(content, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @router.post("/{application_id}/stress-test", response_model=PracticeTopicsResponseModel)
