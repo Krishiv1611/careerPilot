@@ -14,3 +14,4 @@ class UserPrefs(Base):
     email_weekly = Column(Boolean, nullable=False, default=True)
     calendar_token = Column(String(43), nullable=False, unique=True, default=lambda: token_urlsafe(32))
     unsubscribe_token = Column(String(43), nullable=False, unique=True, default=lambda: token_urlsafe(32))
+    onboarding_step = Column(Integer, nullable=False, default=0, server_default="0")

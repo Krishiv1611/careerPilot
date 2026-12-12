@@ -1,6 +1,6 @@
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field
@@ -11,6 +11,8 @@ import secrets
 
 from models.database import get_db
 from models.user_model import User
+from models.user_prefs_model import UserPrefs
+from services.reminder_service import get_preferences
 from utils.auth import (
     COOKIE_NAME,
     clear_session_cookie,
@@ -45,9 +47,20 @@ class UserResponse(BaseModel):
     email: EmailStr
     full_name: str | None = None
     timezone: str = "Asia/Kolkata"
-    
+    onboarded_at: datetime | None = None
+    onboarding_step: int = 0
+
     class Config:
         from_attributes = True
+
+
+class OnboardingProgress(BaseModel):
+    step: int = Field(ge=0, le=4)
+
+
+def _user_response(db: Session, user: User) -> UserResponse:
+    step = db.scalar(select(UserPrefs.onboarding_step).where(UserPrefs.user_id == user.id)) or 0
+    return UserResponse.model_validate(user).model_copy(update={"onboarding_step": step})
 
 # --- Endpoints ---
 
@@ -112,10 +125,34 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     return {"authenticated": False}
 
 @router.get("/me", response_model=UserResponse)
-def read_users_me(request: Request, response: Response, current_user: User = Depends(get_current_user)):
+def read_users_me(
+    request: Request,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     if session_needs_refresh(request):
         set_session_cookie(response, current_user)
-    return current_user
+    return _user_response(db, current_user)
+
+
+@router.put("/me/onboarding", response_model=UserResponse)
+def save_onboarding_progress(
+    progress: OnboardingProgress,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_preferences(db, current_user.id).onboarding_step = progress.step
+    db.commit()
+    return _user_response(db, current_user)
+
+
+@router.post("/me/onboarded", response_model=UserResponse)
+def mark_onboarded(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if current_user.onboarded_at is None:
+        current_user.onboarded_at = datetime.now(timezone.utc)
+        db.commit()
+    return _user_response(db, current_user)
 
 
 @router.get("/me/usage")

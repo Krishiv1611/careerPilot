@@ -12,6 +12,7 @@ import { useAuth } from './context/auth-context.js';
 import { applyTheme, getThemePreference, subscribeThemePreference } from './app/theme.js';
 import { PageTransition } from './motion/PageTransition.jsx';
 import NotFound from './pages/NotFound.jsx';
+import { OnboardingGate } from './features/onboarding/OnboardingGate.jsx';
 
 const Landing = lazy(() => import('./features/landing/LandingPage.jsx').then(({ LandingPage }) => ({ default: LandingPage })));
 const Login = lazy(() => import('./features/auth/LoginPage.jsx').then(({ LoginPage }) => ({ default: LoginPage })));
@@ -27,6 +28,7 @@ const Applications = lazy(() => import('./features/applications/ApplicationsPage
 const Growth = lazy(() => import('./features/growth/GrowthPage.jsx').then(({ GrowthPage }) => ({ default: GrowthPage })));
 const Settings = lazy(() => import('./features/settings/SettingsPage.jsx').then(({ SettingsPage }) => ({ default: SettingsPage })));
 const Capture = lazy(() => import('./features/capture/CapturePage.jsx').then(({ CapturePage }) => ({ default: CapturePage })));
+const Onboarding = lazy(() => import('./features/onboarding/OnboardingPage.jsx').then(({ OnboardingPage }) => ({ default: OnboardingPage })));
 const Review = lazy(() => import('./features/review/ReviewPage.jsx').then(({ ReviewPage }) => ({ default: ReviewPage })));
 
 function ThemeSync() {
@@ -51,7 +53,7 @@ function PublicLayout() {
 }
 
 function ProtectedLayout() {
-  return <RequireAuth><AppShell /></RequireAuth>;
+  return <RequireAuth><OnboardingGate><AppShell /></OnboardingGate></RequireAuth>;
 }
 
 function AppContent() {
@@ -74,6 +76,7 @@ function AppContent() {
             <Route path="/verify-email" element={<VerifyEmail />} />
             <Route path="*" element={<NotFound />} />
           </Route>
+          <Route path="/welcome" element={<RequireAuth><Onboarding /></RequireAuth>} />
           <Route element={<ProtectedLayout />}>
             <Route path="/dashboard" element={<Today />} />
             <Route path="/jobs" element={<Jobs />} />

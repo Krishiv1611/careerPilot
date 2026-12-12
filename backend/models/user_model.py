@@ -18,3 +18,4 @@ class User(Base):
     token_version = Column(Integer, nullable=False, default=0, server_default="0")
     session_subject = Column(String(32), nullable=False, default=lambda: uuid4().hex)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    onboarded_at = Column(DateTime(timezone=True), nullable=True)
