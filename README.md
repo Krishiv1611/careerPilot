@@ -194,17 +194,33 @@ These are local verification results from the implementation branches.
 
 | Metric | Verified result | How to reproduce |
 | --- | --- | --- |
-| Backend test suite | 413 passed on SQLite through Plan 3 Task 6, with 2 PostgreSQL-only checks run separately | Run the backend suite above, then run the migration and worker tests with `CAREERPILOT_VERIFY_POSTGRES=1` against a disposable PostgreSQL 16 database. |
-| Frontend test suite | 102 tests passed through Plan 3 Task 6 | Run `npm test` in `frontend`. |
+| Backend test suite | 451 passed on SQLite with Plan 3 complete, with 2 PostgreSQL-only checks run separately | Run the backend suite above, then run the migration and worker tests with `CAREERPILOT_VERIFY_POSTGRES=1` against a disposable PostgreSQL 16 database. |
+| Frontend test suite | 115 tests passed with Plan 3 complete (46 Node, 69 Vitest) | Run `npm test` in `frontend`. |
 | Browser coverage | 14 routes across 5 viewport, theme, and motion configurations, plus 2 interaction checks | See the [72 Edge captures](docs/superpowers/council/screens/2026-12-09/). |
 | Production CSS | 11.68 kB → 7.99 kB gzipped, a 31.6% decrease | Compare `npm run build` output at the Task 1 baseline `3ea65a8` and Plan 2 completion `18e6b8b`. |
 | Queue recovery | 5 attempts with 2, 4, 8, and 16 minute retry delays. A two-session PostgreSQL 16 test verified that one worker can claim the next job while the first holds a lock. | Run `python -m unittest discover -s backend/tests -p test_worker_queue.py` against the same isolated database. |
 | Employer index coverage | 5 public ATS adapters exercised by fixtures. A live probe on Dec 12, 2026 returned valid feeds for 281 of 300 candidates. The seed includes 17 boards selected for India coverage. | Run `python -m scripts.seed_companies --verify --dry-run` from `backend` to repeat the probe. [Internship listings source](https://github.com/SimplifyJobs/Summer2027-Internships) |
+| Loop metrics | Weekly active appliers and follow-up completion computed from the application event log; definitions pinned by 13 tests. No user figures are published: the deployment has no real users yet. | Run `python -m scripts.loop_metrics --weeks 4` from `backend` against the database. See [Loop metrics](#loop-metrics). |
 
 Resume examples
 
 - “Built a scheduled employer job index with 5 ATS adapters and verified public feeds for 281 of 300 candidate employer boards.”
-- “Built a PostgreSQL background queue with idempotent scheduling and bounded retries. Verified concurrent claims with two database sessions and ran 413 backend tests.”
+- “Built a PostgreSQL background queue with idempotent scheduling and bounded retries. Verified concurrent claims with two database sessions and ran 451 backend tests.”
+
+### Loop metrics
+
+Two numbers track whether students come back and follow through. They are computed on demand from the application event log; the deployment has no real users yet, so no figures are reported here.
+
+- **Weekly active appliers:** students who moved at least one application to Applied during the week. Weeks run Monday to Monday in each student's own time zone, the same boundaries as the Weekly Review.
+- **Follow-up completion:** of the follow-ups whose date fell in the week, how many were marked done no later than 7 days after that date. A date replaced or cleared before it arrives is not counted, unless the follow-up was already marked done (finishing early and snoozing counts as done). Applications already closed (Rejected, Ghosted, Withdrawn, Accepted, Declined) by the follow-up date are left out. A rate and 95% Wilson interval appear only once at least 5 follow-ups are due.
+
+Run from `backend` with `DATABASE_URL` set. The command only reads.
+
+```powershell
+python -m scripts.loop_metrics                 # last complete week
+python -m scripts.loop_metrics --week 2026-12-07
+python -m scripts.loop_metrics --weeks 4 --json
+```
 
 ## Current safety boundaries
 

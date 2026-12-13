@@ -1,9 +1,17 @@
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, date, datetime
+import io
+import json
 from unittest import TestCase
 from uuid import uuid4
 
+from sqlalchemy.orm import sessionmaker
+
 from support import ApiHarness
+from models.application_event_model import ApplicationEvent
 from models.application_model import Application
+from models.user_model import User
+from scripts import loop_metrics as loop_metrics_command
 from services.application_service import record_event
 from services.loop_metrics_service import follow_up_completion, loop_metrics, weekly_active_appliers
 from services.weekly_review_service import wilson_interval
@@ -103,3 +111,49 @@ class LoopMetricsTests(TestCase):
         self.assertEqual({"week": "2026-12-07", "weekly_active_appliers": 0,
                           "follow_ups": {"due": 0, "completed": 0, "rate": None, "ci": None}},
                          loop_metrics(self.db, date(2026, 12, 10)))
+
+
+class LoopMetricsCommandTests(TestCase):
+    def setUp(self):
+        self.h = ApiHarness()
+        self.addCleanup(self.h.close)
+        self.factory = sessionmaker(bind=self.h.engine)
+
+    def run_main(self, argv, today=date(2026, 12, 16)):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = loop_metrics_command.main(argv, session_factory=self.factory, today=today)
+        return code, output.getvalue()
+
+    def test_default_is_last_complete_week_and_text_output(self):
+        code, out = self.run_main([])
+        self.assertEqual(0, code)
+        self.assertTrue(out.startswith("Week of 2026-12-07: "), out)
+        self.assertIn("0 active appliers", out)
+        self.assertIn("follow-ups none due", out)
+
+    def test_weeks_json_oldest_first(self):
+        code, out = self.run_main(["--weeks", "3", "--json"])
+        self.assertEqual(0, code)
+        self.assertEqual(["2026-11-23", "2026-11-30", "2026-12-07"], [row["week"] for row in json.loads(out)])
+
+    def test_week_and_weeks_are_exclusive(self):
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_main(["--week", "2026-12-07", "--weeks", "2"])
+
+    def test_command_never_writes(self):
+        user = self.h.make_user("reader@example.com")
+        application = Application(id=str(uuid4()), user_id=user.id, status="Applied")
+        self.h.db.add(application)
+        record_event(self.h.db, application, "status_changed", occurred_at=at(8), from_status="Preparing", to_status="Applied")
+        self.h.db.commit()
+
+        def counts():
+            return (self.h.db.query(ApplicationEvent).count(), self.h.db.query(User).count(),
+                    self.h.db.query(Application).count())
+
+        before = counts()
+        code, out = self.run_main(["--week", "2026-12-09"])
+        self.assertEqual(0, code)
+        self.assertIn("1 active appliers", out)
+        self.assertEqual(before, counts())
