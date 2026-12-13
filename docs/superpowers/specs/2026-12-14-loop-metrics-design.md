@@ -12,20 +12,20 @@ The master plan gates Plan 4 on two Plan 3 loop metrics: weekly active appliers 
 
 ## Approaches
 
-- **A. Instrument, test, document without figures (chosen).** Builds the measurement now, so it works from the first real user; nothing claimed is untrue.
+- **A. Measure, test, document without figures (chosen).** Builds the measurement now, so it works from the first real user; nothing claimed is untrue.
 - B. Seeded demo database with reported figures. Rejected: would read as usage numbers and not survive an interviewer's question.
 - C. Skip, waive the Plan 4 gate, go to Proof Graph. Rejected: leaves the follow-up logging gap, so early users' history would be unmeasurable.
 
 ## Decided
 
-1. **Logging fix.** When a status change to Applied auto-sets `follow_up_at` (+7 days in `change_status`), record a `follow_up_set` event with the new date and `source="system"`, the same shape as manual changes. Follow-up completion is only measurable from this fix forward; earlier auto-set dates are not reconstructed.
+1. **No logging change needed.** (Corrected while planning.) The automatic +7-day follow-up set on Applied already flows through `_update_event_field` in `application_router.update_application_status`, which records a `follow_up_set` event (labelled `source="user"`). Follow-up history is therefore complete in the event log; the metrics read it as is.
 2. **Command:** `python -m scripts.loop_metrics` from `backend`, reading `DATABASE_URL`. Read-only.
    - `--week YYYY-MM-DD` (any date; normalized to its Monday). Default: last complete week.
    - `--weeks N` prints the N most recent complete weeks. `--json` for machine output.
 3. **Weekly active appliers (week W):** distinct users with at least one `status_changed` event to `Applied` whose `occurred_at` falls in W, using each user's own time zone for the Mon 00:00–Mon 00:00 window (same boundaries as the Weekly Review).
 4. **Follow-up completion (week W):**
    - A follow-up *comes due* in W when the date most recently set for an application (latest `follow_up_set` at or before that date) falls in W in the user's time zone, and the application was not in a terminal status at that date.
-   - A date replaced by a later `follow_up_set` before it arrives is superseded and not counted.
+   - A date replaced (or cleared) by a later `follow_up_set` before it arrives is superseded and not counted — unless a `follow_up_done` came first, since completing early and snoozing is a completed follow-up, not a skipped one.
    - It is *completed* if a `follow_up_done` event for that application occurs on or after the setting event and no later than 7 days after the due date.
    - Report `completed / due` with the count. The rate and Wilson 95% interval are shown only when `due ≥ 5`, reusing the Weekly Review's `wilson_interval` and `MIN_SAMPLE`.
 5. **README:** a "Loop metrics" subsection with both definitions and the command, stating plainly that there are no user figures yet. One table row describing the instrumentation and the test count that pins it. Update the backend and frontend test-count rows to current totals.
