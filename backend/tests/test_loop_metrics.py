@@ -91,6 +91,14 @@ class LoopMetricsTests(TestCase):
         result = follow_up_completion(self.db, WEEK)
         self.assertEqual((2, 2), (result["due"], result["completed"]))
 
+    def test_one_done_credits_only_the_latest_date(self):
+        application = self.app()
+        self.follow_up(application, at(1), at(8))
+        self.follow_up(application, at(9), at(10))
+        self.event(application, "follow_up_done", at(11))
+        result = follow_up_completion(self.db, WEEK)
+        self.assertEqual((2, 1), (result["due"], result["completed"]))
+
     def test_terminal_application_excluded(self):
         application = self.app(status="Rejected")
         self.applied(application, at(1))

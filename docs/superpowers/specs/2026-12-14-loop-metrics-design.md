@@ -26,7 +26,7 @@ The master plan gates Plan 4 on two Plan 3 loop metrics: weekly active appliers 
 4. **Follow-up completion (week W):**
    - A follow-up *comes due* in W when the date most recently set for an application (latest `follow_up_set` at or before that date) falls in W in the user's time zone, and the application was not in a terminal status at that date.
    - A date replaced (or cleared) by a later `follow_up_set` before it arrives is superseded and not counted — unless a `follow_up_done` came first, since completing early and snoozing is a completed follow-up, not a skipped one.
-   - It is *completed* if a `follow_up_done` event for that application occurs on or after the setting event and no later than 7 days after the due date.
+   - It is *completed* if a `follow_up_done` event for that application occurs on or after the setting event, before any later `follow_up_set` replaced it, and no later than 7 days after the due date. (Added after final review: one completion must not credit two dates.)
    - Report `completed / due` with the count. The rate and Wilson 95% interval are shown only when `due ≥ 5`, reusing the Weekly Review's `wilson_interval` and `MIN_SAMPLE`.
 5. **README:** a "Loop metrics" subsection with both definitions and the command, stating plainly that there are no user figures yet. One table row describing the instrumentation and the test count that pins it. Update the backend and frontend test-count rows to current totals.
 

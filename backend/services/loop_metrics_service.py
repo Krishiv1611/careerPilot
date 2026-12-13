@@ -67,7 +67,9 @@ def _follow_ups_for_application(events, start, end):
                        if event.kind == "status_changed" and as_utc(event.occurred_at) <= due), None)
         if status in TERMINAL_APPLICATION_STATUSES:
             continue
-        yield bool(done and as_utc(done.occurred_at) <= due + COMPLETION_GRACE)
+        # A completion credits only the date that was current when it happened.
+        credited = done and (replaced is None or _after(done, replaced))
+        yield bool(credited and as_utc(done.occurred_at) <= due + COMPLETION_GRACE)
 
 
 def follow_up_completion(db, week_start):
