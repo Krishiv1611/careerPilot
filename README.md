@@ -123,8 +123,14 @@ uv run alembic upgrade head
 uv run uvicorn main:app --app-dir backend --reload
 ```
 
-Commit `uv.lock` with dependency changes. `backend/requirements.txt` remains the
-runtime input for the backend Docker image.
+Commit `uv.lock` with dependency changes. The backend Docker image installs
+`backend/requirements.lock.txt`, a hash-pinned export of `uv.lock`, so the image
+runs the same versions CI tests. Regenerate it whenever `uv.lock` changes; CI
+fails when the two disagree:
+
+```powershell
+uv export --frozen --no-dev --no-emit-project --format requirements-txt -o backend/requirements.lock.txt
+```
 
 Frontend:
 
