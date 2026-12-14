@@ -6,7 +6,7 @@ python-multipart>=0.0.21,<1
 python-dotenv>=1.1,<2
 
 # Database and migrations
-SQLAlchemy>=2.0.43,<3
+SQLAlchemy>=2.0.43,<2.1
 psycopg2-binary>=2.9.11,<3
 alembic>=1.16,<2
 pydantic>=2.11,<3

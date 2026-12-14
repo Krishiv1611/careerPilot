@@ -27,7 +27,7 @@ dependencies = [
     "requests>=2.32,<3",
     "scikit-learn==1.7.2",
     "sentry-sdk[fastapi]>=2.20,<3",
-    "sqlalchemy>=2.0.43,<3",
+    "sqlalchemy>=2.0.43,<2.1",
     "tavily-python>=0.7.17,<1",
     "tzdata>=2026.3,<2027",
     "uvicorn[standard]>=0.40,<1",
