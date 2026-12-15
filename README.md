@@ -60,9 +60,7 @@ DATABASE_URL=postgresql://careerpilot:careerpilot@localhost:5432/careerpilot
 SECRET_KEY=replace-with-a-long-random-secret
 ```
 
-For a production HTTPS deployment, set `ENVIRONMENT=production` and `COOKIE_SECURE=true`. Apply the schema with `uv run alembic upgrade head` against the deployment database before serving traffic. The backend Docker image applies the migrations at startup.
-
-On Render, add a Background Worker service using the backend image and the same database and application environment settings. Start it with `python -m worker.run` after the database is migrated. Docker Compose waits for the backend health check before starting its worker.
+For a production HTTPS deployment, set `ENVIRONMENT=production` and `COOKIE_SECURE=true`. See [Deployment](#deployment) for the Render setup.
 
 After migration, run `python -m scripts.seed_companies --verify` from `backend` to load the employer registry. The command enables boards that return a valid public feed. Add `--dry-run` to check the seed without writing to the database. Set `DISABLED_PROVIDERS` to a comma-separated list to pause ingestion from specific providers.
 
@@ -70,7 +68,6 @@ The worker schedules reminders and saved-search digests in each user's time zone
 
 **Same-origin API (required for login to persist):** the frontend calls `/api` on its own domain.
 - Vercel: replace `REPLACE-WITH-RENDER-HOST` in `frontend/vercel.json` with your Render service host and do **not** set `VITE_BACKEND_URL` for the production build.
-- Docker: `frontend/nginx.conf` proxies `/api/` to the `backend` service.
 - Local dev: set `VITE_BACKEND_URL=http://127.0.0.1:8000` in `frontend/.env`.
 
 AI resume tailoring (optional Google Gemini key):
@@ -106,14 +103,11 @@ Existing private repository connections must be authorized again. Disconnecting 
 
 Prerequisites: Python 3.12 or 3.13, Node.js 20+, and PostgreSQL.
 
-To start the complete local stack with a persistent PostgreSQL volume:
+Create a local PostgreSQL database and point `DATABASE_URL` in `.env` at it:
 
 ```powershell
 Copy-Item .env.example .env
-docker compose up --build
 ```
-
-Change `SECRET_KEY` and `POSTGRES_PASSWORD` before using the stack beyond local development.
 
 Backend, from the repository root:
 
@@ -123,8 +117,8 @@ uv run alembic upgrade head
 uv run uvicorn main:app --app-dir backend --reload
 ```
 
-Commit `uv.lock` with dependency changes. `backend/requirements.txt` remains the
-runtime input for the backend Docker image.
+Commit `uv.lock` with dependency changes. CI, local development and the Render
+deployment all install from it, so every environment runs the same versions.
 
 Frontend:
 
@@ -135,6 +129,24 @@ npm run dev
 ```
 
 The frontend uses `http://127.0.0.1:8000` by default. Set `VITE_BACKEND_URL` before building when the API is hosted elsewhere.
+
+## Deployment
+
+The backend runs on Render's native Python runtime and the frontend on Vercel. Render reads the Python version from `.python-version` and installs dependencies from `uv.lock`, so production runs the same versions CI tests. The `deploy-smoke` CI job runs the commands below against PostgreSQL on every push.
+
+Render web service (Runtime: Python 3, Root Directory: blank):
+
+| Setting | Value |
+| --- | --- |
+| Build Command | `uv sync --locked --no-dev` |
+| Start Command | `cd backend && uv run --no-sync alembic upgrade head && uv run --no-sync uvicorn main:app --host 0.0.0.0 --port $PORT` |
+| Health Check Path | `/healthz` |
+
+The start command applies migrations before serving traffic. Set `DATABASE_URL`, `SECRET_KEY`, `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `FRONTEND_URL`, `EMAIL_FROM` and `RESEND_API_KEY`, plus any optional keys from `.env.example`. Production startup fails with a message naming any missing required setting.
+
+Render background worker: use the same build command, environment variables and database, and start it with `cd backend && uv run --no-sync python -m worker.run`.
+
+Vercel: set the Root Directory to `frontend` and point `frontend/vercel.json` at the Render web service host (see [Configuration](#configuration)).
 
 ## Maintenance
 
@@ -186,7 +198,7 @@ npm test
 npm run build
 ```
 
-From the repository root, build both images with `docker build backend` and `docker build frontend`. GitHub Actions runs the backend, PostgreSQL migration, frontend, and Docker jobs for pushes and pull requests. [CI workflow](.github/workflows/ci.yml)
+GitHub Actions runs the backend, PostgreSQL migration, frontend, and deploy smoke jobs for pushes and pull requests. The deploy smoke job runs the Render build and start commands against PostgreSQL and checks `/healthz`. [CI workflow](.github/workflows/ci.yml)
 
 ### Measured engineering results
 
